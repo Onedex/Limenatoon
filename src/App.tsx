@@ -15,7 +15,11 @@ import { SearchView } from './components/SearchView';
 import { LimenaPromoCard } from './components/LimenaPromoCard';
 import { SubmitStoryModal } from './components/SubmitStoryModal';
 import { AuthModal, type AuthMode } from './components/AuthModal';
+import { ContinueReadingBanner } from './components/ContinueReadingBanner';
+import { ThematicShelves } from './components/ThematicShelves';
+import { SkeletonGrid } from './components/SkeletonCard';
 import { filterNovels } from './utils/filtering';
+import { getLocalReadingHistory } from './utils/storage';
 import type { SafeUser } from './utils/auth';
 import {
   isSupabaseConfigured,
@@ -44,7 +48,7 @@ import {
   createCommunityNovel,
   appendChapterToNovel,
 } from './utils/writer';
-import { Calendar, BookMarked, Layers, Database } from 'lucide-react';
+import { Calendar, BookMarked, Layers, WifiOff, X } from 'lucide-react';
 
 export default function App() {
   const [currentTab, setCurrentTab] = useState<NavTab>('home');
@@ -64,19 +68,31 @@ export default function App() {
 
   const [currentUser, setCurrentUser] = useState<SafeUser | null>(null);
   const [onlineNovels, setOnlineNovels] = useState<Novel[]>([]);
+  const [isLoadingCatalog, setIsLoadingCatalog] = useState<boolean>(isSupabaseConfigured);
   const [catalogError, setCatalogError] = useState<string | null>(null);
+  const [dismissedSyncToast, setDismissedSyncToast] = useState(false);
   const [readingHistory, setReadingHistory] = useState<OnlineReadingHistoryItem[]>([]);
+  const [historyRevision, setHistoryRevision] = useState(0);
   const [totalFollowers, setTotalFollowers] = useState<number>(0);
 
   const loadCatalog = useCallback(async () => {
-    if (!isSupabaseConfigured) return;
-    const { novels, error } = await fetchAllOnlineNovels();
-    if (error) {
-      setCatalogError(error);
+    if (!isSupabaseConfigured) {
+      setIsLoadingCatalog(false);
       return;
     }
-    setCatalogError(null);
-    setOnlineNovels(novels);
+    setIsLoadingCatalog(true);
+    try {
+      const { novels, error } = await fetchAllOnlineNovels();
+      if (error) {
+        setCatalogError(error);
+        return;
+      }
+      setCatalogError(null);
+      setDismissedSyncToast(false);
+      setOnlineNovels(novels);
+    } finally {
+      setIsLoadingCatalog(false);
+    }
   }, []);
 
   const refreshUserLibrary = useCallback(async (user: SafeUser | null) => {
@@ -138,6 +154,11 @@ export default function App() {
     () => (isSupabaseConfigured && !catalogError ? onlineNovels : NOVELS_DATA),
     [onlineNovels, catalogError]
   );
+
+  const effectiveHistory = useMemo(() => {
+    if (readingHistory.length > 0) return readingHistory;
+    return historyRevision >= 0 ? getLocalReadingHistory() : [];
+  }, [readingHistory, historyRevision]);
 
   const communityNovels = useMemo(() => {
     if (!currentUser) return [];
@@ -384,6 +405,7 @@ export default function App() {
             onSelectChapter={openChapter}
             onOpenSubmit={openSubmitModal}
             onHistoryUpdated={() => {
+              setHistoryRevision((v) => v + 1);
               void refreshUserLibrary(currentUser);
             }}
           />
@@ -396,7 +418,7 @@ export default function App() {
         <NovelDetail
           novel={selectedNovel}
           currentUser={currentUser}
-          lastRead={readingHistory.find((h) => h.novelId === selectedNovel.id)}
+          lastRead={effectiveHistory.find((h) => h.novelId === selectedNovel.id)}
           onOpenAuth={() => openAuthModal('login')}
           onBack={() => navigateTab(currentTab)}
           onSelectChapter={openChapter}
@@ -417,30 +439,48 @@ export default function App() {
         />
 
         <main className="mx-auto max-w-7xl px-4 py-4 sm:px-6 pb-28">
-          {!isSupabaseConfigured && (
-            <div className="mb-4 flex items-start gap-3 rounded-2xl bg-[#24171A] border border-[#6B1D2A]/60 px-4 py-3 text-xs text-[#F7F5F0] leading-relaxed">
-              <Database className="w-4 h-4 text-[#D49FA8] shrink-0 mt-0.5" />
-              <p>
-                Mode pratinjau katalog aktif. Konfigurasikan <code className="text-[#D49FA8]">VITE_SUPABASE_URL</code> dan <code className="text-[#D49FA8]">VITE_SUPABASE_ANON_KEY</code> untuk mengaktifkan akun online dan sinkronisasi multi-pengguna.
-              </p>
-            </div>
-          )}
-
-          {isSupabaseConfigured && catalogError && (
-            <div className="mb-4 flex items-start gap-3 rounded-2xl bg-[#24171A] border border-[#6B1D2A]/60 px-4 py-3 text-xs text-[#F7F5F0] leading-relaxed">
-              <Database className="w-4 h-4 text-[#D49FA8] shrink-0 mt-0.5" />
-              <p>
-                Koneksi katalog Supabase belum berhasil (periksa <code className="text-[#D49FA8]">VITE_SUPABASE_ANON_KEY</code> dan pastikan <code className="text-[#D49FA8]">supabase/schema.sql</code> sudah dijalankan). Sementara menampilkan katalog pratinjau.
-              </p>
+          {isSupabaseConfigured && catalogError && !dismissedSyncToast && (
+            <div
+              role="status"
+              className="mb-4 flex items-center justify-between gap-3 rounded-xl bg-[#1F1F1F] border border-[#6B1D2A]/50 px-3.5 py-2.5 text-xs text-zinc-200"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <WifiOff className="w-4 h-4 text-[#D49FA8] shrink-0" />
+                <p className="truncate">
+                  Sinkronisasi katalog online sedang terkendala. Menampilkan katalog tersimpan.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDismissedSyncToast(true)}
+                aria-label="Tutup pemberitahuan sinkronisasi"
+                className="p-1 text-zinc-400 hover:text-white shrink-0 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
             </div>
           )}
 
           {currentTab === 'home' && (
             <>
+              <ContinueReadingBanner
+                novels={allNovels}
+                readingHistory={effectiveHistory}
+                onSelectChapter={openChapter}
+                onSelectNovel={openNovel}
+              />
+
               <HeroCarousel novels={allNovels} onSelectNovel={openNovel} />
 
               {/* Top Limenatoon Minggu Ini Horizontal Shelf */}
               <TopWeeklyShelf novels={allNovels} onSelectNovel={openNovel} />
+
+              {/* Spotlight Komunitas Mingguan & Rak Tematik */}
+              <ThematicShelves
+                novels={allNovels}
+                onSelectNovel={openNovel}
+                onOpenWrite={() => navigateTab('write')}
+              />
 
               {/* Quick Schedule Row */}
               <div className="mt-8 mb-3 flex items-center justify-between">
@@ -506,7 +546,9 @@ export default function App() {
                   </span>
                 </div>
 
-                {homeFiltered.length === 0 ? (
+                {isLoadingCatalog ? (
+                  <SkeletonGrid count={10} />
+                ) : homeFiltered.length === 0 ? (
                   <div className="flex flex-col items-center justify-center py-16 text-center rounded-2xl bg-[#1F1F1F] border border-[#2A2A2A] px-6">
                     <BookMarked className="w-10 h-10 text-zinc-500 mb-3" />
                     <h4 className="text-base font-bold text-[#F7F5F0]">
@@ -583,7 +625,11 @@ export default function App() {
                 />
               </div>
 
-              {scheduleFiltered.length === 0 ? (
+              {isLoadingCatalog ? (
+                <div className="mt-4">
+                  <SkeletonGrid count={5} />
+                </div>
+              ) : scheduleFiltered.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-16 text-center rounded-2xl bg-[#1F1F1F] border border-[#2A2A2A] px-6 mt-4">
                   <Calendar className="w-10 h-10 text-zinc-500 mb-3" />
                   <h3 className="text-base font-bold text-[#F7F5F0]">
@@ -654,7 +700,7 @@ export default function App() {
               <LibraryView
                 novels={allNovels}
                 currentUser={currentUser}
-                readingHistory={readingHistory}
+                readingHistory={effectiveHistory}
                 totalFollowers={totalFollowers}
                 submissionVersion={submissionVersion}
                 onOpenAuth={() => openAuthModal('login')}
@@ -687,6 +733,7 @@ export default function App() {
       {isSearchOpen && (
         <SearchView
           novels={allNovels}
+          isLoading={isLoadingCatalog}
           onClose={() => setIsSearchOpen(false)}
           onSelectNovel={openNovel}
         />

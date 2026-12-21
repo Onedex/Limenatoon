@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="limenaBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#6B1D2A" />
+      <stop offset="100%" stop-color="#3E0E17" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="108" fill="url(#limenaBg)" />
+  <g transform="translate(86, 86) scale(3.4)">
+    <path d="M16 14 L32 7 L32 76 L88 76 L88 89 L16 89 Z" fill="#F7F5F0" />
+    <path d="M44 76 L44 48 C44 31 57 19 72 19 L72 32 C63 32 57 38 57 48 L57 76 Z" fill="#F7F5F0" />
+    <polygon points="76,12 87,23 76,34 65,23" fill="#141414" />
+  </g>
+</svg>

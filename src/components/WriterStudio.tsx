@@ -16,8 +16,16 @@ import {
   countWords,
   countNovelWords,
   calculatePublishProgress,
+  estimateReadingMinutes,
   splitChapterParagraphs,
 } from '../utils/writer';
+import {
+  getWriterAutosave,
+  saveWriterAutosave,
+  clearWriterAutosave,
+} from '../utils/storage';
+import { analyzeAdminChapterStock } from '../utils/curation';
+import { getAnalyticsSummary } from '../utils/analytics';
 import { LimenaPromoCard } from './LimenaPromoCard';
 import {
   PenTool,
@@ -36,6 +44,10 @@ import {
   Save,
   Send,
   AlertCircle,
+  Eye,
+  BarChart3,
+  AlertTriangle,
+  Clock,
 } from 'lucide-react';
 
 interface WriterStudioProps {
@@ -138,13 +150,15 @@ export const WriterStudio: React.FC<WriterStudioProps> = ({
   const [editorPick, setEditorPick] = useState(false);
   const [novelErrors, setNovelErrors] = useState<Partial<Record<keyof NewNovelInput, string>>>({});
 
-  // Chapter form
+  // Chapter form + autosave + preview
   const [selectedNovelId, setSelectedNovelId] = useState<string>(
     initialSelectedNovelId ?? myNovels[0]?.id ?? ''
   );
   const [chapterTitle, setChapterTitle] = useState('');
   const [chapterContent, setChapterContent] = useState('');
   const [chapterErrors, setChapterErrors] = useState<Partial<Record<keyof NewChapterInput, string>>>({});
+  const [autosaveAt, setAutosaveAt] = useState<number | null>(null);
+  const [isPreviewMode, setIsPreviewMode] = useState(false);
 
   // Feedback & Delete confirmations
   const [bannerNotice, setBannerNotice] = useState<{
@@ -170,6 +184,40 @@ export const WriterStudio: React.FC<WriterStudioProps> = ({
       }
     }
   }, [editingNovelId, allNovels]);
+
+  const activeUserId = currentUser?.id ?? '';
+  const resolvedSelectedNovelId =
+    (isAdmin ? allNovels : myNovels).find((n) => n.id === selectedNovelId)?.id ??
+    (isAdmin ? allNovels : myNovels)[0]?.id ??
+    '';
+
+  // Restore saved local autosave draft when selecting a novel
+  useEffect(() => {
+    if (!activeUserId || !resolvedSelectedNovelId) return;
+    const saved = getWriterAutosave(activeUserId, resolvedSelectedNovelId);
+    if (saved && (saved.title || saved.contentText)) {
+      setChapterTitle(saved.title);
+      setChapterContent(saved.contentText);
+      setAutosaveAt(saved.savedAt);
+    } else {
+      setAutosaveAt(null);
+    }
+  }, [activeUserId, resolvedSelectedNovelId]);
+
+  // Debounced auto-save draft while typing
+  useEffect(() => {
+    if (!activeUserId || !resolvedSelectedNovelId) return;
+    if (!chapterTitle.trim() && !chapterContent.trim()) return;
+    const timer = window.setTimeout(() => {
+      const saved = saveWriterAutosave(activeUserId, {
+        novelId: resolvedSelectedNovelId,
+        title: chapterTitle,
+        contentText: chapterContent,
+      });
+      setAutosaveAt(saved.savedAt);
+    }, 600);
+    return () => window.clearTimeout(timer);
+  }, [activeUserId, resolvedSelectedNovelId, chapterTitle, chapterContent]);
 
   // Logged-out Gate
   if (!currentUser) {
@@ -305,6 +353,9 @@ export const WriterStudio: React.FC<WriterStudioProps> = ({
     }
     const saved = res.chapter;
 
+    clearWriterAutosave(currentUser.id, selectedNovel.id);
+    setAutosaveAt(null);
+    setIsPreviewMode(false);
     setChapterTitle('');
     setChapterContent('');
     setBannerNotice({
@@ -799,29 +850,117 @@ export const WriterStudio: React.FC<WriterStudioProps> = ({
                 </div>
 
                 <div>
-                  <div className="flex items-center justify-between mb-1.5">
-                    <label htmlFor="chapter-content" className="text-xs font-semibold text-zinc-200">
-                      Isi Bab (Editor Vertikal) *
-                    </label>
-                    <span className="text-[11px] text-zinc-400 tabular-nums">
-                      {wordCount} kata &bull; {paragraphCount} paragraf
-                    </span>
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label htmlFor="chapter-content" className="text-xs font-semibold text-zinc-200">
+                        Isi Bab (Editor Vertikal) *
+                      </label>
+                      {autosaveAt && (
+                        <span className="inline-flex items-center gap-1 rounded-md bg-emerald-950/60 border border-emerald-700/50 px-2 py-0.5 text-[11px] text-emerald-300 tabular-nums">
+                          <CheckCircle2 className="w-3 h-3" />
+                          <span>
+                            Draf tersimpan otomatis &bull;{' '}
+                            {new Date(autosaveAt).toLocaleTimeString('id-ID', {
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })}
+                          </span>
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <span className="text-[11px] text-zinc-400 tabular-nums">
+                        {wordCount.toLocaleString('id-ID')} kata &bull; {paragraphCount} paragraf &bull;{' '}
+                        {estimateReadingMinutes(splitChapterParagraphs(chapterContent))} mnt
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setIsPreviewMode((p) => !p)}
+                        className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                          isPreviewMode
+                            ? 'bg-[#6B1D2A] border-[#6B1D2A] text-[#F7F5F0]'
+                            : 'bg-[#141414] border-[#333333] text-zinc-200 hover:border-[#6B1D2A]'
+                        }`}
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                        <span>{isPreviewMode ? 'Mode Editor' : 'Mode Pratinjau'}</span>
+                      </button>
+                    </div>
                   </div>
-                  <textarea
-                    id="chapter-content"
-                    rows={12}
-                    value={chapterContent}
-                    onChange={(e) => {
-                      setChapterContent(e.target.value);
-                      setChapterErrors((p) => ({ ...p, contentText: undefined }));
-                    }}
-                    placeholder="Mulai tulis ceritamu di sini... Tekan Enter untuk paragraf baru."
-                    className="w-full min-h-[300px] rounded-2xl bg-[#141414] border border-[#333333] px-4 py-4 font-editorial text-base text-[#F7F5F0] placeholder:text-zinc-500 focus:border-[#6B1D2A] focus:outline-none leading-[1.85] resize-y"
-                  />
+
+                  {isPreviewMode ? (
+                    <div className="w-full min-h-[300px] rounded-2xl bg-[#141414] border border-[#6B1D2A]/50 px-5 py-6 space-y-5">
+                      <div className="border-b border-white/10 pb-4 text-center">
+                        <p className="text-[11px] font-semibold uppercase tracking-wider text-[#D49FA8] tabular-nums">
+                          {selectedNovel?.label} &bull; Bab {(selectedNovel?.chapters.length ?? 0) + 1}
+                        </p>
+                        <h3 className="font-editorial text-xl font-semibold text-[#F7F5F0] mt-1">
+                          {chapterTitle.trim() || 'Judul Bab Pratinjau'}
+                        </h3>
+                        <p className="mt-1.5 inline-flex items-center gap-1 text-xs text-zinc-400 tabular-nums">
+                          <Clock className="w-3.5 h-3.5" />
+                          <span>
+                            Estimasi {estimateReadingMinutes(splitChapterParagraphs(chapterContent))} menit baca
+                          </span>
+                        </p>
+                      </div>
+                      {paragraphCount === 0 ? (
+                        <p className="text-sm text-zinc-500 text-center py-8">
+                          Belum ada paragraf yang ditulis untuk dipratinjau.
+                        </p>
+                      ) : (
+                        <article className="font-editorial text-[18px] leading-[1.85] text-[#F7F5F0] space-y-5 max-w-[680px] mx-auto">
+                          {splitChapterParagraphs(chapterContent).map((p, idx) => (
+                            <p key={idx}>{p}</p>
+                          ))}
+                        </article>
+                      )}
+                    </div>
+                  ) : (
+                    <textarea
+                      id="chapter-content"
+                      rows={12}
+                      value={chapterContent}
+                      onChange={(e) => {
+                        setChapterContent(e.target.value);
+                        setChapterErrors((p) => ({ ...p, contentText: undefined }));
+                      }}
+                      placeholder="Mulai tulis ceritamu di sini... Tekan Enter untuk paragraf baru."
+                      className="w-full min-h-[300px] rounded-2xl bg-[#141414] border border-[#333333] px-4 py-4 font-editorial text-base text-[#F7F5F0] placeholder:text-zinc-500 focus:border-[#6B1D2A] focus:outline-none leading-[1.85] resize-y"
+                    />
+                  )}
                   {chapterErrors.contentText && (
                     <p className="mt-1 text-xs text-red-400">{chapterErrors.contentText}</p>
                   )}
                 </div>
+
+                {/* Live Ready-to-Publish Progress for Selected Novel */}
+                {selectedNovel && (
+                  <div className="rounded-xl bg-[#141414] border border-[#2A2A2A] p-3.5">
+                    {(() => {
+                      const existingWords = countNovelWords(selectedNovel, true);
+                      const combinedProgress = calculatePublishProgress(existingWords + wordCount);
+                      return (
+                        <>
+                          <div className="flex items-center justify-between text-[11px] mb-1.5">
+                            <span className="font-semibold text-[#D49FA8]">
+                              Progres Siap Terbit &mdash; {selectedNovel.title}
+                            </span>
+                            <span className="text-zinc-300 tabular-nums">
+                              {combinedProgress.totalWords.toLocaleString('id-ID')} / 20.000 kata ({combinedProgress.percentage}%)
+                            </span>
+                          </div>
+                          <div className="h-2 w-full overflow-hidden rounded-full bg-[#2A2A2A]">
+                            <div
+                              className="h-full rounded-full bg-[#6B1D2A] transition-all"
+                              style={{ width: `${combinedProgress.percentage}%` }}
+                            />
+                          </div>
+                        </>
+                      );
+                    })()}
+                  </div>
+                )}
 
                 <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2">
                   <button
@@ -943,7 +1082,121 @@ export const WriterStudio: React.FC<WriterStudioProps> = ({
 
       {/* TAB 4: Kurasi Admin (Admin Limena Only) */}
       {isAdmin && activeTab === 'curate' && (
-        <section aria-label="Panel Kurasi Konten Admin" className="space-y-3">
+        <section aria-label="Panel Kurasi Konten Admin" className="space-y-6">
+          {/* Lightweight Analytics KPI Grid */}
+          {(() => {
+            const metrics = getAnalyticsSummary();
+            const stockItems = analyzeAdminChapterStock(allNovels);
+            const lowStockItems = stockItems.filter((s) => s.status !== 'healthy');
+            return (
+              <>
+                <div className="rounded-2xl bg-[#1F1F1F] border border-[#2A2A2A] p-5 space-y-4">
+                  <div className="flex items-center gap-2 text-sm font-bold text-[#F7F5F0]">
+                    <BarChart3 className="w-4 h-4 text-[#D49FA8]" />
+                    <span>Analitik Interaksi Pembaca Ringkas</span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                    <div className="rounded-xl bg-[#141414] border border-[#2A2A2A] p-3">
+                      <p className="text-[11px] text-zinc-400">Bab Selesai</p>
+                      <p className="text-lg font-bold text-[#F7F5F0] mt-0.5 tabular-nums">
+                        {metrics.chaptersCompleted}
+                      </p>
+                    </div>
+                    <div className="rounded-xl bg-[#141414] border border-[#2A2A2A] p-3">
+                      <p className="text-[11px] text-zinc-400">Rata-rata Scroll</p>
+                      <p className="text-lg font-bold text-[#F7F5F0] mt-0.5 tabular-nums">
+                        {metrics.averageScrollDepth}%
+                      </p>
+                    </div>
+                    <div className="rounded-xl bg-[#141414] border border-[#2A2A2A] p-3">
+                      <p className="text-[11px] text-zinc-400">Suka Tercatat</p>
+                      <p className="text-lg font-bold text-[#F7F5F0] mt-0.5 tabular-nums">
+                        {metrics.totalLikes}
+                      </p>
+                    </div>
+                    <div className="rounded-xl bg-[#141414] border border-[#2A2A2A] p-3">
+                      <p className="text-[11px] text-zinc-400">Komentar</p>
+                      <p className="text-lg font-bold text-[#F7F5F0] mt-0.5 tabular-nums">
+                        {metrics.totalComments}
+                      </p>
+                    </div>
+                    <div className="rounded-xl bg-[#141414] border border-[#2A2A2A] p-3">
+                      <p className="text-[11px] text-zinc-400">Kartu Kutipan</p>
+                      <p className="text-lg font-bold text-[#F7F5F0] mt-0.5 tabular-nums">
+                        {metrics.totalQuotesShared}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Checklist Stok Bab Serial */}
+                <div className="rounded-2xl bg-[#1F1F1F] border border-[#6B1D2A]/50 p-5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <AlertTriangle className="w-4 h-4 text-amber-400" />
+                      <h2 className="text-sm font-bold text-[#F7F5F0]">
+                        Checklist Stok Bab Serial ({lowStockItems.length} perlu cadangan draf)
+                      </h2>
+                    </div>
+                    <span className="text-[11px] text-zinc-400">
+                      Target aman minimal 3 bab draf per serial aktif
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                    {stockItems.map(({ novel, publishedCount, draftCount, status }) => (
+                      <div
+                        key={novel.id}
+                        className="flex items-center justify-between gap-3 rounded-xl bg-[#141414] border border-[#2A2A2A] p-3"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span
+                              className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+                                status === 'critical'
+                                  ? 'bg-red-700/90 text-white'
+                                  : status === 'low'
+                                  ? 'bg-amber-500 text-[#141414]'
+                                  : 'bg-emerald-700/80 text-white'
+                              }`}
+                            >
+                              {status === 'critical'
+                                ? 'Stok Kritis (0 Draf)'
+                                : status === 'low'
+                                ? `Menipis (${draftCount} Draf)`
+                                : `Stok Aman (${draftCount} Draf)`}
+                            </span>
+                            <span className="text-[11px] text-zinc-400 tabular-nums">
+                              {DAY_LABELS[novel.releaseDay]}
+                            </span>
+                          </div>
+                          <p className="text-xs font-semibold text-[#F7F5F0] truncate mt-1">
+                            {novel.title}
+                          </p>
+                          <p className="text-[11px] text-zinc-400 tabular-nums">
+                            {publishedCount} terbit &bull; {draftCount} draf siap rilis
+                          </p>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedNovelId(novel.id);
+                            setActiveTab('chapter');
+                          }}
+                          className="shrink-0 rounded-lg bg-[#6B1D2A] px-2.5 py-1.5 text-[11px] font-semibold text-[#F7F5F0] hover:bg-[#4A121C] cursor-pointer"
+                        >
+                          + Draf Bab
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </>
+            );
+          })()}
+
+          <div className="space-y-3">
           {allNovels.map((novel) => (
             <div
               key={novel.id}
@@ -1050,6 +1303,7 @@ export const WriterStudio: React.FC<WriterStudioProps> = ({
               </div>
             </div>
           ))}
+          </div>
         </section>
       )}
 

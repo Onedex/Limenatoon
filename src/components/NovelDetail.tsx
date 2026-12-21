@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Novel, Chapter } from '../data/novels';
+import { Novel, Chapter, LIMENA_WEBSITE_URL } from '../data/novels';
 import {
   ArrowLeft,
   Heart,
@@ -13,10 +13,16 @@ import {
   UserPlus,
   UserCheck,
   Award,
+  Bell,
+  BellRing,
+  BookMarked,
+  ExternalLink,
 } from 'lucide-react';
 import {
   isBookmarked,
   toggleBookmark,
+  isReleaseReminded,
+  toggleReleaseReminder,
 } from '../utils/storage';
 import {
   filterVisibleChapters,
@@ -30,6 +36,7 @@ import { isSupabaseConfigured } from '../lib/supabase';
 import type { SafeUser } from '../utils/auth';
 import { CoverImage } from './CoverImage';
 import { formatCompactCount } from '../utils/filtering';
+import { countNovelWords, estimateReadingMinutes } from '../utils/writer';
 
 interface NovelDetailProps {
   novel: Novel;
@@ -55,6 +62,7 @@ export const NovelDetail: React.FC<NovelDetailProps> = ({
   const authorKey = novel.authorUsername || novel.author;
 
   const [bookmarked, setBookmarked] = useState(isBookmarked(novel.id));
+  const [reminded, setReminded] = useState(isReleaseReminded(novel.id));
   const [liked, setLiked] = useState(false);
   const [likesCount, setLikesCount] = useState(novel.likes);
   const [following, setFollowing] = useState(false);
@@ -62,6 +70,9 @@ export const NovelDetail: React.FC<NovelDetailProps> = ({
   const [sortAsc, setSortAsc] = useState(false);
 
   const isCommunity = novel.label === 'Karya Komunitas';
+  const totalWords = useMemo(() => countNovelWords(novel, false), [novel]);
+  const showPrintEditionBridge =
+    !isCommunity && (novel.editorPick || novel.status === 'TAMAT' || totalWords >= 15000);
   const isAdmin = currentUser?.role === 'admin';
   const isOwner = Boolean(
     currentUser &&
@@ -86,6 +97,7 @@ export const NovelDetail: React.FC<NovelDetailProps> = ({
   useEffect(() => {
     window.scrollTo({ top: 0 });
     setBookmarked(isBookmarked(novel.id));
+    setReminded(isReleaseReminded(novel.id));
     let cancelled = false;
 
     if (isSupabaseConfigured) {
@@ -114,6 +126,11 @@ export const NovelDetail: React.FC<NovelDetailProps> = ({
   const handleBookmarkToggle = () => {
     const status = toggleBookmark(novel.id);
     setBookmarked(status);
+  };
+
+  const handleReminderToggle = () => {
+    const status = toggleReleaseReminder(novel.id);
+    setReminded(status);
   };
 
   const handleLikeToggle = async () => {
@@ -305,6 +322,22 @@ export const NovelDetail: React.FC<NovelDetailProps> = ({
                 </button>
               ) : null}
 
+              {novel.status !== 'TAMAT' && novel.releaseDay !== 'Tamat' && (
+                <button
+                  type="button"
+                  onClick={handleReminderToggle}
+                  aria-pressed={reminded}
+                  className={`inline-flex items-center justify-center gap-2 rounded-xl border px-4 py-3 text-sm font-semibold transition-colors cursor-pointer ${
+                    reminded
+                      ? 'bg-[#6B1D2A]/25 border-[#6B1D2A] text-[#D49FA8]'
+                      : 'border-[#3A3A3A] bg-[#141414] text-zinc-200 hover:border-[#6B1D2A] hover:text-[#F7F5F0]'
+                  }`}
+                >
+                  {reminded ? <BellRing className="w-4 h-4" /> : <Bell className="w-4 h-4" />}
+                  <span>{reminded ? 'Pengingat Rilis Aktif' : 'Ingatkan Saya'}</span>
+                </button>
+              )}
+
               {canManage && hasChapters && onOpenWriter && (
                 <button
                   type="button"
@@ -324,6 +357,42 @@ export const NovelDetail: React.FC<NovelDetailProps> = ({
           <h2 className="text-base font-bold text-[#F7F5F0] mb-2">Sinopsis</h2>
           <p className="text-sm text-zinc-300 leading-relaxed">{novel.synopsis}</p>
         </section>
+
+        {/* Limena Ecosystem Bridge for Originals / Flagship / Siap Terbit */}
+        {showPrintEditionBridge && (
+          <section
+            aria-label="Versi Buku Cetak dan E-Book Limena"
+            className="mt-5 rounded-2xl bg-gradient-to-r from-[#24171A] via-[#1F1F1F] to-[#1F1F1F] border border-[#6B1D2A]/60 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-lg"
+          >
+            <div className="flex items-start gap-3.5">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#6B1D2A] text-[#F7F5F0]">
+                <BookMarked className="w-5 h-5" />
+              </div>
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-[#D49FA8]">
+                  Ekosistem Limena Pustaka &amp; Karya
+                </p>
+                <h2 className="font-editorial text-base sm:text-lg font-semibold text-[#F7F5F0] mt-0.5">
+                  Versi Buku Cetak / E-Book Limena
+                </h2>
+                <p className="text-xs text-zinc-300 mt-1 leading-relaxed">
+                  Karya pilihan ini disiapkan dalam ekosistem penerbitan ber-ISBN PT Lintas Menara Nalar.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <a
+                href={LIMENA_WEBSITE_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#6B1D2A] px-4 py-2.5 text-xs font-semibold text-[#F7F5F0] hover:bg-[#4A121C] transition-colors whitespace-nowrap"
+              >
+                <span>Katalog Limena</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            </div>
+          </section>
+        )}
 
         {/* Subtle ecosystem footer & CTA */}
         <div className="mt-4 flex flex-col sm:flex-row items-center justify-between gap-2 px-1 text-xs text-zinc-400">
@@ -376,6 +445,9 @@ export const NovelDetail: React.FC<NovelDetailProps> = ({
             <div className="space-y-2.5">
               {sortedChapters.map((chap) => {
                 const isRead = lastRead?.chapterId === chap.id;
+                const highestNumber = Math.max(...visibleChapters.map((c) => c.chapterNumber));
+                const isFinalSerialChapter = !isCommunity && chap.chapterNumber === highestNumber;
+                const estMins = estimateReadingMinutes(chap.content);
                 return (
                   <button
                     key={chap.id}
@@ -392,8 +464,8 @@ export const NovelDetail: React.FC<NovelDetailProps> = ({
                         {chap.chapterNumber}
                       </span>
                       <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <h3 className="text-sm font-semibold text-[#F7F5F0] group-hover:text-[#D49FA8] transition-colors truncate">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="text-sm font-semibold text-[#F7F5F0] group-hover:text-[#D49FA8] transition-colors truncate tabular-nums">
                             Bab {chap.chapterNumber}: {chap.title}
                           </h3>
                           {chap.isDraft && (
@@ -401,11 +473,20 @@ export const NovelDetail: React.FC<NovelDetailProps> = ({
                               DRAF
                             </span>
                           )}
+                          {isFinalSerialChapter && !chap.isDraft && (
+                            <span className="shrink-0 rounded bg-[#6B1D2A]/30 border border-[#6B1D2A]/60 px-1.5 py-0.5 text-[10px] font-semibold text-[#D49FA8]">
+                              {novel.status === 'TAMAT'
+                                ? 'Bab Terakhir di Serial'
+                                : 'Episode Terbaru • Cuplikan Naskah'}
+                            </span>
+                          )}
                         </div>
-                        <p className="flex items-center gap-2 text-xs text-zinc-400 mt-0.5">
+                        <p className="flex flex-wrap items-center gap-2 text-xs text-zinc-400 mt-0.5 tabular-nums">
                           <span className="inline-flex items-center gap-1">
                             <Clock className="w-3 h-3" /> {chap.releaseDate}
                           </span>
+                          <span aria-hidden="true">·</span>
+                          <span>{estMins} mnt baca</span>
                           {isRead && (
                             <span className="text-[#D49FA8] font-semibold">· Terakhir Dibaca</span>
                           )}

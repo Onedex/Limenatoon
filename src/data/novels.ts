@@ -44,7 +44,7 @@ export const NOVELS_DATA: Novel[] = [
     title: 'Detektif Bayangan Malam',
     author: 'Reza Mahendra',
     synopsis: 'Di tengah gemerlap kota metropolitan yang menyimpan sejuta rahasia kelam, seorang detektif swasta dengan masa lalu misterius memecahkan kasus-kasus pembunuhan berantai yang melibatkan sindikat elit bawah tanah.',
-    coverImage: 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&q=80&w=800',
+    coverImage: '',
     genre: 'Misteri & Thriller',
     genres: ['Misteri & Thriller', 'Drama / Slice of Life'],
     label: 'Originals',
@@ -100,7 +100,7 @@ export const NOVELS_DATA: Novel[] = [
     title: 'Akademi Sihir Aethelgard',
     author: 'Lyra Vespera',
     synopsis: 'Seorang pemuda tanpa bakat sihir dari desa terpencil mendadak diterima di akademi sihir paling bergengsi di benua terapung, membawa rahasia garis keturunan kuno yang telah hilang.',
-    coverImage: 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&q=80&w=800',
+    coverImage: '',
     genre: 'Fantasi',
     genres: ['Fantasi'],
     label: 'Originals',
@@ -154,7 +154,7 @@ export const NOVELS_DATA: Novel[] = [
     title: 'Rapat RT Paling Absurd',
     author: 'Raka Pratama',
     synopsis: 'Ketika dana kas RT mendadak berlebih dua ratus ribu rupiah, seluruh warga berubah menjadi ekonom dadakan dalam rapat paling ricuh sekaligus menghibur di kompleks.',
-    coverImage: 'https://images.unsplash.com/photo-1512820790803-83ca734da794?auto=format&fit=crop&q=80&w=800',
+    coverImage: '',
     genre: 'Komedi',
     genres: ['Komedi', 'Drama / Slice of Life'],
     label: 'Originals',
@@ -207,12 +207,13 @@ export const NOVELS_DATA: Novel[] = [
     title: 'Cinta di Ujung Senja',
     author: 'Kiran Kirana',
     synopsis: 'Pertemuan tak sengaja di kafe tepi pantai mempertemukan dua insan yang sama-sama terluka oleh masa lalu, merajut kembali serpihan hati yang patah dalam kehangatan senja.',
-    coverImage: 'https://images.unsplash.com/photo-1516589178581-6cd7833ae3b2?auto=format&fit=crop&q=80&w=800',
+    coverImage: '',
     genre: 'Romansa',
     genres: ['Romansa', 'Drama / Slice of Life'],
     label: 'Originals',
     releaseDay: 'Rab',
     status: 'TAMAT',
+    editorPick: true,
     likes: 110500,
     views: 310000,
     rating: 4.95,
@@ -261,7 +262,7 @@ export const NOVELS_DATA: Novel[] = [
     title: 'Neo Jakarta 2099',
     author: 'Dimas Cyber',
     synopsis: 'Di megacity Neo Jakarta yang dikuasai korporasi korup dan geng sibernetik, seorang hacker jalanan menemukan kode sumber ilegal yang mampu meretas kesadaran seluruh umat manusia.',
-    coverImage: 'https://images.unsplash.com/photo-1578632767115-351597cf2477?auto=format&fit=crop&q=80&w=800',
+    coverImage: '',
     genre: 'Sci-Fi',
     genres: ['Sci-Fi'],
     label: 'Originals',
@@ -314,7 +315,7 @@ export const NOVELS_DATA: Novel[] = [
     title: 'Gema Lonceng Kematian',
     author: 'Siti Anggraeni',
     synopsis: 'Sebuah desa terpencil di kaki gunung berhantu mendadak diteror oleh suara lonceng misterius setiap tengah malam. Siapa pun yang mendengarnya tiga kali tidak akan melihat matahari terbit.',
-    coverImage: 'https://images.unsplash.com/photo-1509198397868-475647b2a1e5?auto=format&fit=crop&q=80&w=800',
+    coverImage: '',
     genre: 'Horror',
     genres: ['Horror', 'Misteri & Thriller'],
     label: 'Originals',
@@ -366,7 +367,7 @@ export const NOVELS_DATA: Novel[] = [
     title: 'Warisan Sang Pujangga',
     author: 'Baskoro Wiratmo',
     synopsis: 'Kisah perjuangan seorang pemuda penulis naskah teater tradisional di Surakarta yang menjaga seni pewayangan tetap menyala di era digital.',
-    coverImage: 'https://images.unsplash.com/photo-1455390582262-044cdead277a?auto=format&fit=crop&q=80&w=800',
+    coverImage: '',
     genre: 'Drama / Slice of Life',
     genres: ['Drama / Slice of Life'],
     label: 'Originals',
@@ -417,7 +418,7 @@ export const NOVELS_DATA: Novel[] = [
     title: 'Warung Kopi Tanpa Sinyal',
     author: 'Nadia Kartika',
     synopsis: 'Kisah pemilik warung kopi legendaris yang sengaja mematikan Wi-Fi supaya pelanggan berhenti menatap layar—dan justru memicu serangkaian salah paham kocak setiap sore.',
-    coverImage: 'https://images.unsplash.com/photo-1495446815901-a7297e633e8d?auto=format&fit=crop&q=80&w=800',
+    coverImage: '',
     genre: 'Komedi',
     genres: ['Komedi', 'Drama / Slice of Life'],
     label: 'Karya Komunitas',
@@ -468,7 +469,7 @@ export const NOVELS_DATA: Novel[] = [
     title: 'Pedang Nusantara di Tanah Melayu',
     author: 'Ahmad Sani',
     synopsis: 'Epos petualangan seorang pendekar muda bersenjata keris pusaka yang mengarungi lautan Nusantara abad ke-16 untuk mempersatukan kerajaan-kerajaan melawan armada bajak laut.',
-    coverImage: 'https://images.unsplash.com/photo-1579783902614-a3fb3927b675?auto=format&fit=crop&q=80&w=800',
+    coverImage: '',
     genre: 'Drama / Slice of Life',
     genres: ['Drama / Slice of Life'],
     label: 'Originals',
@@ -519,7 +520,7 @@ export const NOVELS_DATA: Novel[] = [
     title: 'Penjelajah Samudra Bintang',
     author: 'Astrid Nebula',
     synopsis: 'Ekspedisi umat manusia keluar galaksi Bima Sakti menuju sistem tata surya baru menggunakan kapal angkasa berkecepatan cahaya, menghadapi anomali ruang dan waktu.',
-    coverImage: 'https://images.unsplash.com/photo-1451187580459-43490279c0fa?auto=format&fit=crop&q=80&w=800',
+    coverImage: '',
     genre: 'Sci-Fi',
     genres: ['Sci-Fi'],
     label: 'Originals',
@@ -560,6 +561,86 @@ export const NOVELS_DATA: Novel[] = [
         likes: 6120,
         content: [
           'Koloni pertama umat manusia resmi berdiri di dunia baru yang damai dan makmur. Perjalanan panjang melintasi samudra bintang akhirnya berbuah manis.'
+        ]
+      }
+    ]
+  },
+  {
+    id: 'surat-untuk-hujan-oktober',
+    title: 'Surat untuk Hujan Oktober',
+    author: 'Tari Kusuma',
+    synopsis: 'Setiap kali hujan sore mengguyur peron Stasiun Tugu, seorang arsiparis buku menemukan sepucuk surat tanpa nama terselip di loker nomor 14.',
+    coverImage: '',
+    genre: 'Romansa',
+    genres: ['Romansa', 'Misteri & Thriller'],
+    label: 'Karya Komunitas',
+    isCommunity: true,
+    releaseDay: 'Sel',
+    status: 'NEW',
+    likes: 19400,
+    views: 54200,
+    rating: 4.75,
+    chapters: [
+      {
+        id: 'suho-1',
+        chapterNumber: 1,
+        title: 'Loker Nomor Empat Belas',
+        releaseDate: '19 Okt 2026',
+        likes: 1540,
+        content: [
+          'Air hujan menetes dari ujung payung lipat saat Dira membuka loker kayu tua di sudut ruang arsip.',
+          'Di balik tumpukan katalog lawas, sebuah amplop gading bertulis tinta biru tua menunggunya tanpa nama pengirim.'
+        ]
+      },
+      {
+        id: 'suho-2',
+        chapterNumber: 2,
+        title: 'Balasan di Bangku Tunggu',
+        releaseDate: '26 Okt 2026',
+        likes: 1410,
+        content: [
+          'Keesokan sorenya Dira memberanikan diri menuliskan satu paragraf balasan di balik kartu pos bergambar menara jam.',
+          'Ketika ia kembali ke ruang arsip usai jam makan siang, kartu pos itu sudah lenyap—digantikan aroma teh melati hangat.'
+        ]
+      }
+    ]
+  },
+  {
+    id: 'kedai-roti-ujung-gang',
+    title: 'Kedai Roti Ujung Gang',
+    author: 'Bagus Prakoso',
+    synopsis: 'Tiga sahabat membuka toko roti tengah malam yang hanya melayani pelanggan dengan satu syarat: bayar dengan cerita paling aneh minggu ini.',
+    coverImage: '',
+    genre: 'Komedi',
+    genres: ['Komedi', 'Drama / Slice of Life'],
+    label: 'Karya Komunitas',
+    isCommunity: true,
+    releaseDay: 'Sab',
+    status: 'UP',
+    likes: 22100,
+    views: 68900,
+    rating: 4.85,
+    chapters: [
+      {
+        id: 'krug-1',
+        chapterNumber: 1,
+        title: 'Roti Srikaya Pukul Dua Dini Hari',
+        releaseDate: '22 Okt 2026',
+        likes: 1830,
+        content: [
+          'Spanduk kain di depan kedai hanya bertuliskan satu aturan: Gratis Roti Hangat untuk Cerita Paling Konyol Malam Ini.',
+          'Pelanggan pertama malam itu adalah seorang kurir yang tersesat mengantar kaktus ke acara pernikahan mantan.'
+        ]
+      },
+      {
+        id: 'krug-2',
+        chapterNumber: 2,
+        title: 'Resep Rahasia yang Tertukar Garam',
+        releaseDate: '29 Okt 2026',
+        likes: 1720,
+        content: [
+          'Karena begadang menonton final bulu tangkis, Bima keliru memasukkan dua sendok garam laut ke adonan brioche cokelat.',
+          'Yang mengejutkan, pelanggan malam itu justru memesan seloyang penuh karena mengira rasanya adalah tren kuliner terbaru ibu kota.'
         ]
       }
     ]

@@ -12,15 +12,16 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['favicon.ico', 'apple-touch-icon.png'],
+        includeAssets: ['favicon.ico', 'icon.svg', 'apple-touch-icon.png'],
         manifest: {
           id: '/',
-          name: 'Limenatoon - Limena Pustaka & Karya',
+          name: 'Limenatoon — Platform Baca Novel Serial',
           short_name: 'Limenatoon',
-          description: 'Platform baca novel serial dari ekosistem Limena (PT Lintas Menara Nalar).',
+          description: 'Platform baca novel serial webtoon-style dari ekosistem Limena Pustaka & Limena Karya (PT Lintas Menara Nalar).',
           theme_color: '#141414',
           background_color: '#141414',
           display: 'standalone',
+          orientation: 'portrait-primary',
           start_url: '/',
           scope: '/',
           icons: [
@@ -37,7 +38,7 @@ export default defineConfig(() => {
               purpose: 'any',
             },
             {
-              src: '/pwa-512x512.png',
+              src: '/pwa-maskable-512x512.png',
               sizes: '512x512',
               type: 'image/png',
               purpose: 'maskable',
@@ -76,6 +77,19 @@ export default defineConfig(() => {
       dedupe: ['react', 'react-dom'],
       alias: {
         '@': path.resolve(__dirname, '.'),
+      },
+    },
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (id.includes('node_modules/@supabase/')) return 'supabase-vendor';
+            if (id.includes('node_modules/lucide-react/')) return 'icons-vendor';
+            if (id.includes('node_modules/react/') || id.includes('node_modules/react-dom/')) {
+              return 'react-vendor';
+            }
+          },
+        },
       },
     },
     server: {

@@ -15,10 +15,22 @@ import {
   UserPlus,
   UserCheck,
   ShieldCheck,
+  Download,
+  Quote,
+  Bell,
+  BellRing,
+  Flag,
+  ChevronDown,
+  ChevronUp,
+  Sparkles,
 } from 'lucide-react';
 import {
   getReaderSettings,
   saveReaderSettings,
+  saveLocalReadingHistory,
+  isReleaseReminded,
+  toggleReleaseReminder,
+  saveChapterReport,
   ReaderSettings,
 } from '../utils/storage';
 import {
@@ -33,9 +45,12 @@ import {
   type OnlineChapterComment,
 } from '../services/supabaseDb';
 import { isSupabaseConfigured, SUPABASE_NOT_CONFIGURED_MESSAGE } from '../lib/supabase';
-import { estimateReadingMinutes } from '../utils/writer';
+import { countWords, estimateReadingMinutes } from '../utils/writer';
+import { generateEpisodeRecap } from '../utils/curation';
+import { trackAnalyticsEvent } from '../utils/analytics';
 import type { SafeUser } from '../utils/auth';
 import { LimenaMark } from './LimenaLogo';
+import { QuoteCardModal } from './QuoteCardModal';
 
 interface ReaderViewProps {
   novel: Novel;
@@ -54,6 +69,19 @@ const FONT_SIZE_PRESETS = [
   { label: 'Besar', value: 22 },
 ];
 
+const LINE_HEIGHT_PRESETS = [
+  { label: 'Rapat', value: 1.6 },
+  { label: 'Nyaman', value: 1.85 },
+  { label: 'Lega', value: 2.1 },
+];
+
+const REPORT_REASONS = [
+  'Kesalahan ketik / format paragraf berat',
+  'Konten tidak sesuai pedoman komunitas',
+  'Dugaan plagiarisme atau pelanggaran hak cipta',
+  'Masalah teknis bab terpotong',
+];
+
 export const ReaderView: React.FC<ReaderViewProps> = ({
   novel,
   chapter,
@@ -68,6 +96,9 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   const [settings, setSettings] = useState<ReaderSettings>(getReaderSettings());
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [showChaptersDrawer, setShowChaptersDrawer] = useState(false);
+  const [showQuoteModal, setShowQuoteModal] = useState(false);
+  const [showReportModal, setShowReportModal] = useState(false);
+  const [showRecap, setShowRecap] = useState(true);
   const [showBars, setShowBars] = useState(true);
   const [scrollProgress, setScrollProgress] = useState(0);
 
@@ -75,13 +106,20 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   const [likesCount, setLikesCount] = useState(chapter.likes);
   const [following, setFollowing] = useState(false);
   const [followerCount, setFollowerCount] = useState(0);
+  const [reminded, setReminded] = useState(() => isReleaseReminded(novel.id));
 
   const [comments, setComments] = useState<OnlineChapterComment[]>([]);
   const [commentText, setCommentText] = useState('');
   const [commentError, setCommentError] = useState('');
   const [commentSending, setCommentSending] = useState(false);
 
+  const [reportReason, setReportReason] = useState(REPORT_REASONS[0]);
+  const [reportNotes, setReportNotes] = useState('');
+  const [reportSuccess, setReportSuccess] = useState(false);
+
   const lastScrollTop = useRef(0);
+  const maxDepthRef = useRef(0);
+  const completedSentRef = useRef(false);
   const isCommunity = novel.label === 'Karya Komunitas';
 
   const visibleChapters = useMemo(
@@ -100,12 +138,41 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     [chapter.content]
   );
 
+  const chapterWords = useMemo(
+    () => countWords(chapter.content.join(' ')),
+    [chapter.content]
+  );
+
+  const currentIndex = visibleChapters.findIndex((c) => c.id === chapter.id);
+  const prevChapter = currentIndex > 0 ? visibleChapters[currentIndex - 1] : null;
+  const nextChapter =
+    currentIndex >= 0 && currentIndex < visibleChapters.length - 1
+      ? visibleChapters[currentIndex + 1]
+      : null;
+
+  const recapText = useMemo(
+    () => generateEpisodeRecap(prevChapter),
+    [prevChapter]
+  );
+
   useEffect(() => {
     window.scrollTo({ top: 0 });
     setScrollProgress(0);
     setCommentText('');
     setCommentError('');
     setShowBars(true);
+    setReminded(isReleaseReminded(novel.id));
+    maxDepthRef.current = 0;
+    completedSentRef.current = false;
+
+    // Always record local resume history so Lanjutkan Membaca works cleanly
+    saveLocalReadingHistory({
+      novelId: novel.id,
+      chapterId: chapter.id,
+      chapterNumber: chapter.chapterNumber,
+      chapterTitle: chapter.title,
+    });
+    onHistoryUpdated?.();
 
     let cancelled = false;
     if (isSupabaseConfigured) {
@@ -142,6 +209,14 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
     return () => {
       cancelled = true;
+      if (maxDepthRef.current > 0) {
+        trackAnalyticsEvent({
+          type: 'scroll_depth',
+          novelId: novel.id,
+          chapterId: chapter.id,
+          value: Math.round(maxDepthRef.current),
+        });
+      }
     };
   }, [novel.id, chapter, authorKey, currentUser?.id]);
 
@@ -149,8 +224,20 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     const handleScroll = () => {
       const st = window.pageYOffset || document.documentElement.scrollTop;
       const docHeight = document.documentElement.scrollHeight - window.innerHeight;
-      const pct = docHeight > 0 ? Math.min(100, Math.max(0, (st / docHeight) * 100)) : 0;
+      const pct = docHeight > 0 ? Math.min(100, Math.max(0, (st / docHeight) * 100)) : 100;
       setScrollProgress(pct);
+
+      if (pct > maxDepthRef.current) {
+        maxDepthRef.current = pct;
+      }
+      if (!completedSentRef.current && pct >= 85) {
+        completedSentRef.current = true;
+        trackAnalyticsEvent({
+          type: 'chapter_completed',
+          novelId: novel.id,
+          chapterId: chapter.id,
+        });
+      }
 
       if (st > lastScrollTop.current && st > 80) {
         setShowBars(false);
@@ -163,7 +250,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
     window.addEventListener('scroll', handleScroll, { passive: true });
     return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
+  }, [novel.id, chapter.id]);
 
   const handleUpdateSettings = (newPartial: Partial<ReaderSettings>) => {
     const updated = { ...settings, ...newPartial };
@@ -181,6 +268,13 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     const res = await toggleLikeOnline('chapter', chapter.id, currentUser.id);
     setLiked(res.liked);
     setLikesCount(chapter.likes + res.count);
+    if (res.liked) {
+      trackAnalyticsEvent({
+        type: 'like',
+        novelId: novel.id,
+        chapterId: chapter.id,
+      });
+    }
   };
 
   const handleFollowToggle = async (e?: React.MouseEvent) => {
@@ -193,6 +287,30 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     const res = await toggleFollowOnline(authorKey, currentUser.id);
     setFollowing(res.following);
     setFollowerCount(res.count);
+  };
+
+  const handleDownloadChapterTxt = () => {
+    const lines = [
+      `${novel.title.toUpperCase()} — Bab ${chapter.chapterNumber}: ${chapter.title}`,
+      `Penulis: ${novel.author}`,
+      `Sumber: Limenatoon (${novel.label})`,
+      '',
+      ...chapter.content,
+    ];
+    const blob = new Blob([lines.join('\n\n')], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${novel.id}-bab-${chapter.chapterNumber}.txt`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleToggleReminder = () => {
+    const next = toggleReleaseReminder(novel.id);
+    setReminded(next);
   };
 
   const handleCommentSubmit = async (e: React.FormEvent) => {
@@ -224,41 +342,61 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     setComments((prev) => [res.comment!, ...prev]);
     setCommentText('');
     setCommentError('');
+    trackAnalyticsEvent({
+      type: 'comment',
+      novelId: novel.id,
+      chapterId: chapter.id,
+    });
   };
 
-  const currentIndex = visibleChapters.findIndex((c) => c.id === chapter.id);
-  const prevChapter = currentIndex > 0 ? visibleChapters[currentIndex - 1] : null;
-  const nextChapter =
-    currentIndex >= 0 && currentIndex < visibleChapters.length - 1
-      ? visibleChapters[currentIndex + 1]
-      : null;
+  const handleReportSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    saveChapterReport({
+      novelId: novel.id,
+      chapterId: chapter.id,
+      reason: reportReason,
+      notes: reportNotes,
+    });
+    trackAnalyticsEvent({
+      type: 'chapter_reported',
+      novelId: novel.id,
+      chapterId: chapter.id,
+    });
+    setReportSuccess(true);
+    setReportNotes('');
+    setTimeout(() => {
+      setShowReportModal(false);
+      setReportSuccess(false);
+    }, 1600);
+  };
 
   const isSepia = settings.theme === 'sepia';
-  const themeClasses =
-    settings.theme === 'oled'
-      ? 'bg-[#000000] text-[#F7F5F0]'
-      : isSepia
-      ? 'bg-[#F4ECD8] text-[#2E241E]'
-      : 'bg-[#141414] text-[#F7F5F0]';
+  const isLight = settings.theme === 'light';
 
-  const barThemeClasses =
-    settings.theme === 'oled'
-      ? 'bg-[#000000]/95 border-[#222222] text-[#F7F5F0]'
-      : isSepia
-      ? 'bg-[#ECE1C4]/95 border-[#D4C5A9] text-[#2E241E]'
-      : 'bg-[#141414]/95 border-[#2A2A2A] text-[#F7F5F0]';
+  const themeClasses = isSepia
+    ? 'bg-[#F4ECD8] text-[#2E241E]'
+    : isLight
+    ? 'bg-[#FAF8F4] text-[#1D1B19]'
+    : 'bg-[#141414] text-[#F7F5F0]';
 
-  const commentCardClasses = isSepia
+  const barThemeClasses = isSepia
+    ? 'bg-[#ECE1C4]/95 border-[#D4C5A9] text-[#2E241E]'
+    : isLight
+    ? 'bg-[#F2EFE9]/95 border-[#DFDBD2] text-[#1D1B19]'
+    : 'bg-[#141414]/95 border-[#2A2A2A] text-[#F7F5F0]';
+
+  const surfaceClasses = isSepia
     ? 'bg-[#EAE0C8] border-[#D4C5A9] text-[#2E241E]'
-    : settings.theme === 'oled'
-    ? 'bg-[#111111] border-[#262626] text-[#F7F5F0]'
+    : isLight
+    ? 'bg-[#EFECE4] border-[#DDD8CD] text-[#1D1B19]'
     : 'bg-[#1F1F1F] border-[#2A2A2A] text-[#F7F5F0]';
 
+  const accentTextClass = isSepia || isLight ? 'text-[#6B1D2A]' : 'text-[#D49FA8]';
   const fontClass = settings.fontFamily === 'serif' ? 'font-editorial' : 'font-sans';
 
   return (
     <div
-      className={`min-h-screen select-none ${themeClasses} transition-colors duration-300`}
+      className={`min-h-screen select-none ${themeClasses} transition-colors duration-150`}
       onContextMenu={(e) => e.preventDefault()}
     >
       {/* Fixed Maroon Scroll Progress Bar */}
@@ -290,11 +428,33 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             className="flex items-center gap-2 px-2.5 py-2 rounded-xl hover:bg-black/10 transition-colors cursor-pointer min-h-[44px]"
           >
             <ArrowLeft className="w-5 h-5 shrink-0" />
-            <span className="text-sm font-semibold truncate max-w-[170px] sm:max-w-xs">
+            <span className="text-sm font-semibold truncate max-w-[140px] sm:max-w-xs">
               {novel.title}
             </span>
           </button>
+
           <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={handleDownloadChapterTxt}
+              aria-label="Unduh bab (.txt)"
+              title="Unduh bab (.txt)"
+              className="flex h-11 w-11 items-center justify-center rounded-xl hover:bg-black/10 transition-colors cursor-pointer"
+            >
+              <Download className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setShowQuoteModal(true);
+                setShowSettingsModal(false);
+              }}
+              aria-label="Buat kartu kutipan"
+              title="Buat kartu kutipan"
+              className="flex h-11 w-11 items-center justify-center rounded-xl hover:bg-black/10 transition-colors cursor-pointer"
+            >
+              <Quote className="w-4 h-4" />
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -324,11 +484,11 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       {/* Aa Reader Settings Popover */}
       {showSettingsModal && (
         <div
-          className="fixed top-16 right-4 z-50 w-80 rounded-2xl bg-[#1F1F1F] border border-[#2A2A2A] p-5 shadow-2xl text-[#F7F5F0]"
+          className="fixed top-16 right-4 z-50 w-80 rounded-2xl bg-[#1F1F1F] border border-[#2A2A2A] p-5 shadow-2xl text-[#F7F5F0] space-y-4"
           role="dialog"
           aria-label="Pengaturan Tampilan Baca"
         >
-          <div className="flex items-center justify-between mb-4">
+          <div className="flex items-center justify-between">
             <h3 className="text-sm font-bold">Pengaturan Baca (Aa)</h3>
             <button
               type="button"
@@ -340,8 +500,8 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             </button>
           </div>
 
-          <div className="mb-4">
-            <p className="text-xs text-zinc-400 mb-2">Ukuran Font</p>
+          <div>
+            <p className="text-xs text-zinc-400 mb-2">Ukuran Huruf</p>
             <div className="grid grid-cols-3 gap-2">
               {FONT_SIZE_PRESETS.map((preset) => (
                 <button
@@ -360,8 +520,28 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             </div>
           </div>
 
-          <div className="mb-4">
-            <p className="text-xs text-zinc-400 mb-2">Jenis Font</p>
+          <div>
+            <p className="text-xs text-zinc-400 mb-2">Spasi Baris</p>
+            <div className="grid grid-cols-3 gap-2">
+              {LINE_HEIGHT_PRESETS.map((preset) => (
+                <button
+                  key={preset.value}
+                  type="button"
+                  onClick={() => handleUpdateSettings({ lineHeight: preset.value })}
+                  className={`py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
+                    settings.lineHeight === preset.value
+                      ? 'border-[#6B1D2A] bg-[#6B1D2A] text-[#F7F5F0]'
+                      : 'border-zinc-700 bg-zinc-900 text-zinc-300 hover:border-zinc-500'
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <p className="text-xs text-zinc-400 mb-2">Jenis Huruf</p>
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
@@ -389,40 +569,40 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
           </div>
 
           <div>
-            <p className="text-xs text-zinc-400 mb-2">Tema Latar</p>
+            <p className="text-xs text-zinc-400 mb-2">Tema Baca</p>
             <div className="grid grid-cols-3 gap-2">
               <button
                 type="button"
                 onClick={() => handleUpdateSettings({ theme: 'dark' })}
-                className={`py-2 px-1 rounded-xl text-[11px] font-semibold border cursor-pointer ${
+                className={`py-2 px-1 rounded-xl text-xs font-semibold border cursor-pointer ${
                   settings.theme === 'dark'
                     ? 'border-[#D49FA8] bg-[#141414] text-[#F7F5F0] ring-1 ring-[#6B1D2A]'
                     : 'border-zinc-700 bg-[#141414] text-zinc-300'
                 }`}
               >
-                Gelap Limena
-              </button>
-              <button
-                type="button"
-                onClick={() => handleUpdateSettings({ theme: 'oled' })}
-                className={`py-2 px-1 rounded-xl text-[11px] font-semibold border cursor-pointer ${
-                  settings.theme === 'oled'
-                    ? 'border-[#D49FA8] bg-[#000000] text-[#F7F5F0] ring-1 ring-[#6B1D2A]'
-                    : 'border-zinc-700 bg-[#000000] text-zinc-300'
-                }`}
-              >
-                Hitam OLED
+                Gelap
               </button>
               <button
                 type="button"
                 onClick={() => handleUpdateSettings({ theme: 'sepia' })}
-                className={`py-2 px-1 rounded-xl text-[11px] font-semibold border cursor-pointer ${
+                className={`py-2 px-1 rounded-xl text-xs font-semibold border cursor-pointer ${
                   settings.theme === 'sepia'
                     ? 'border-[#6B1D2A] bg-[#F4ECD8] text-[#2E241E] ring-1 ring-[#6B1D2A]'
                     : 'border-zinc-600 bg-[#F4ECD8] text-[#2E241E]'
                 }`}
               >
-                Sepia Hangat
+                Sepia
+              </button>
+              <button
+                type="button"
+                onClick={() => handleUpdateSettings({ theme: 'light' })}
+                className={`py-2 px-1 rounded-xl text-xs font-semibold border cursor-pointer ${
+                  settings.theme === 'light'
+                    ? 'border-[#6B1D2A] bg-[#FAF8F4] text-[#1D1B19] ring-1 ring-[#6B1D2A]'
+                    : 'border-zinc-400 bg-[#FAF8F4] text-[#1D1B19]'
+                }`}
+              >
+                Terang
               </button>
             </div>
           </div>
@@ -442,7 +622,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between mb-4 pb-3 border-b border-zinc-800">
-              <h3 className="font-bold">Daftar Bab ({visibleChapters.length})</h3>
+              <h3 className="font-bold tabular-nums">Daftar Bab ({visibleChapters.length})</h3>
               <button
                 type="button"
                 onClick={() => setShowChaptersDrawer(false)}
@@ -461,7 +641,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                     onSelectChapter(novel, c);
                     setShowChaptersDrawer(false);
                   }}
-                  className={`w-full flex items-center justify-between p-3 rounded-xl text-left text-xs transition-colors cursor-pointer ${
+                  className={`w-full flex items-center justify-between p-3 rounded-xl text-left text-xs transition-colors cursor-pointer tabular-nums ${
                     c.id === chapter.id
                       ? 'bg-[#6B1D2A] text-[#F7F5F0] font-bold'
                       : 'bg-zinc-900/50 hover:bg-zinc-800 text-zinc-300'
@@ -486,9 +666,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       >
         <div className="mb-8 text-center border-b border-current/15 pb-6">
           <span
-            className={`text-xs font-semibold tracking-wider uppercase block mb-1.5 ${
-              isSepia ? 'text-[#6B1D2A]' : 'text-[#D49FA8]'
-            }`}
+            className={`text-xs font-semibold tracking-wider uppercase block mb-1.5 tabular-nums ${accentTextClass}`}
           >
             {isCommunity
               ? 'Karya Komunitas · Gratis'
@@ -498,8 +676,10 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
           <h1 className="font-editorial text-xl sm:text-2xl font-semibold tracking-tight">
             {chapter.title}
           </h1>
-          <div className="flex items-center justify-center gap-3 text-xs opacity-75 mt-2.5">
+          <div className="flex flex-wrap items-center justify-center gap-3 text-xs opacity-75 mt-2.5 tabular-nums">
             <span>{chapter.releaseDate}</span>
+            <span aria-hidden="true">&bull;</span>
+            <span>{chapterWords.toLocaleString('id-ID')} kata</span>
             <span aria-hidden="true">&bull;</span>
             <span className="inline-flex items-center gap-1 font-medium">
               <Clock className="w-3.5 h-3.5" />
@@ -508,9 +688,41 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
           </div>
         </div>
 
+        {/* Recap Singkat Episode Sebelumnya (for Chapter 2+) */}
+        {prevChapter && recapText && (
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className={`mb-7 rounded-2xl border p-4 ${surfaceClasses}`}
+          >
+            <button
+              type="button"
+              onClick={() => setShowRecap((prev) => !prev)}
+              className="w-full flex items-center justify-between gap-2 text-left cursor-pointer"
+            >
+              <span className={`inline-flex items-center gap-1.5 text-xs font-bold ${accentTextClass}`}>
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Recap Singkat Bab {prevChapter.chapterNumber}</span>
+              </span>
+              {showRecap ? (
+                <ChevronUp className="w-4 h-4 opacity-70" />
+              ) : (
+                <ChevronDown className="w-4 h-4 opacity-70" />
+              )}
+            </button>
+            {showRecap && (
+              <p className="mt-2.5 text-xs sm:text-sm leading-relaxed opacity-85">
+                {recapText}
+              </p>
+            )}
+          </div>
+        )}
+
         <article
-          className={`${fontClass} space-y-6 leading-[1.85]`}
-          style={{ fontSize: `${settings.fontSize}px` }}
+          className={`${fontClass} space-y-6`}
+          style={{
+            fontSize: `${settings.fontSize}px`,
+            lineHeight: settings.lineHeight,
+          }}
         >
           {chapter.content.map((paragraph, idx) => (
             <p key={idx} className="text-left sm:text-justify">
@@ -525,20 +737,20 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
           onClick={(e) => e.stopPropagation()}
           className="mt-16 pt-8 border-t border-current/15 space-y-6"
         >
-          {/* Like & Follow Author Actions */}
-          <div className="flex flex-wrap items-center justify-center gap-3">
+          {/* Like, Follow, Quote Card, Download & Reminder Row */}
+          <div className="flex flex-wrap items-center justify-center gap-2.5">
             <button
               type="button"
               onClick={handleLikeToggle}
               aria-pressed={liked}
-              className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-full border transition-colors cursor-pointer ${
+              className={`inline-flex items-center gap-2 px-4 py-2.5 min-h-[44px] rounded-full border transition-colors cursor-pointer ${
                 liked
                   ? 'bg-[#6B1D2A] border-[#6B1D2A] text-[#F7F5F0] shadow-lg'
                   : 'border-current/25 hover:border-[#6B1D2A]'
               }`}
             >
               <Heart className={`w-4 h-4 ${liked ? 'fill-[#F7F5F0]' : ''}`} />
-              <span className="text-sm font-semibold tabular-nums">
+              <span className="text-xs sm:text-sm font-semibold tabular-nums">
                 Suka ({likesCount})
               </span>
             </button>
@@ -547,18 +759,52 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               type="button"
               onClick={handleFollowToggle}
               aria-pressed={following}
-              className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-full border transition-colors cursor-pointer ${
+              className={`inline-flex items-center gap-2 px-4 py-2.5 min-h-[44px] rounded-full border transition-colors cursor-pointer ${
                 following
                   ? 'bg-[#6B1D2A] border-[#6B1D2A] text-[#F7F5F0] shadow-lg'
                   : 'border-current/25 hover:border-[#6B1D2A]'
               }`}
             >
               {following ? <UserCheck className="w-4 h-4" /> : <UserPlus className="w-4 h-4" />}
-              <span className="text-sm font-semibold">
+              <span className="text-xs sm:text-sm font-semibold tabular-nums">
                 {following ? 'Mengikuti' : 'Ikuti Penulis'}
                 {followerCount > 0 ? ` (${followerCount})` : ''}
               </span>
             </button>
+
+            <button
+              type="button"
+              onClick={() => setShowQuoteModal(true)}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 min-h-[44px] rounded-full border border-current/25 hover:border-[#6B1D2A] text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+            >
+              <Quote className="w-4 h-4" />
+              <span>Kartu Kutipan</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleDownloadChapterTxt}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 min-h-[44px] rounded-full border border-current/25 hover:border-[#6B1D2A] text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+            >
+              <Download className="w-4 h-4" />
+              <span>Unduh .txt</span>
+            </button>
+
+            {novel.status !== 'TAMAT' && novel.releaseDay !== 'Tamat' && (
+              <button
+                type="button"
+                onClick={handleToggleReminder}
+                aria-pressed={reminded}
+                className={`inline-flex items-center gap-1.5 px-4 py-2.5 min-h-[44px] rounded-full border transition-colors cursor-pointer text-xs sm:text-sm font-semibold ${
+                  reminded
+                    ? 'bg-[#6B1D2A] border-[#6B1D2A] text-[#F7F5F0]'
+                    : 'border-current/25 hover:border-[#6B1D2A]'
+                }`}
+              >
+                {reminded ? <BellRing className="w-4 h-4" /> : <Bell className="w-4 h-4" />}
+                <span>{reminded ? 'Pengingat Aktif' : 'Ingatkan Saya'}</span>
+              </button>
+            )}
           </div>
 
           {/* Primary End-of-Chapter Action Card */}
@@ -568,7 +814,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onSelectChapter(novel, prevChapter)}
-                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#3A3A3A] bg-[#141414] px-5 py-3 text-sm font-semibold text-zinc-200 hover:text-[#F7F5F0] hover:border-zinc-500 transition-colors cursor-pointer"
+                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#3A3A3A] bg-[#141414] px-5 py-3 min-h-[46px] text-sm font-semibold text-zinc-200 hover:text-[#F7F5F0] hover:border-zinc-500 transition-colors cursor-pointer"
                 >
                   <ChevronLeft className="w-4 h-4" />
                   <span>Bab Sebelumnya</span>
@@ -578,7 +824,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onSelectChapter(novel, nextChapter)}
-                  className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-[#6B1D2A] px-5 py-3 text-sm font-semibold text-[#F7F5F0] shadow-md hover:bg-[#4A121C] transition-colors cursor-pointer"
+                  className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-[#6B1D2A] px-5 py-3 min-h-[46px] text-sm font-semibold text-[#F7F5F0] shadow-md hover:bg-[#4A121C] transition-colors cursor-pointer"
                 >
                   <span>Lanjut ke Bab Berikutnya</span>
                   <ChevronRight className="w-4 h-4" />
@@ -587,7 +833,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                 <button
                   type="button"
                   onClick={onBackToDetail}
-                  className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-[#6B1D2A] px-5 py-3 text-sm font-semibold text-[#F7F5F0] shadow-md hover:bg-[#4A121C] transition-colors cursor-pointer"
+                  className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-[#6B1D2A] px-5 py-3 min-h-[46px] text-sm font-semibold text-[#F7F5F0] shadow-md hover:bg-[#4A121C] transition-colors cursor-pointer"
                 >
                   <span>Kembali ke Daftar Bab</span>
                 </button>
@@ -614,7 +860,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                   href={LIMENA_WEBSITE_URL}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#6B1D2A] px-4 py-2.5 min-h-[42px] text-xs font-semibold text-[#F7F5F0] hover:bg-[#4A121C] transition-colors whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#6B1D2A] px-4 py-2.5 min-h-[44px] text-xs font-semibold text-[#F7F5F0] hover:bg-[#4A121C] transition-colors whitespace-nowrap"
                 >
                   <span>Lihat Layanan Limena</span>
                   <ExternalLink className="w-3.5 h-3.5 shrink-0" />
@@ -622,19 +868,27 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenSubmit('Terbit Buku ber-ISBN di Limena Karya')}
-                  className="inline-flex items-center justify-center rounded-xl border border-[#3A3A3A] bg-[#141414] px-4 py-2.5 min-h-[42px] text-xs font-semibold text-zinc-200 hover:border-[#6B1D2A] hover:text-[#F7F5F0] transition-colors whitespace-nowrap cursor-pointer"
+                  className="inline-flex items-center justify-center rounded-xl border border-[#3A3A3A] bg-[#141414] px-4 py-2.5 min-h-[44px] text-xs font-semibold text-zinc-200 hover:border-[#6B1D2A] hover:text-[#F7F5F0] transition-colors whitespace-nowrap cursor-pointer"
                 >
                   Kirim Draf
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowReportModal(true)}
+                  className="sm:ml-auto inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs text-zinc-400 hover:text-red-300 transition-colors cursor-pointer"
+                >
+                  <Flag className="w-3.5 h-3.5" />
+                  <span>Laporkan Bab</span>
                 </button>
               </div>
             </div>
           </div>
 
           {/* Komentar Pembaca Section */}
-          <div className={`rounded-2xl border p-5 sm:p-6 space-y-4 ${commentCardClasses}`}>
+          <div className={`rounded-2xl border p-5 sm:p-6 space-y-4 ${surfaceClasses}`}>
             <div className="flex items-center gap-2">
-              <MessageSquare className={`w-4 h-4 ${isSepia ? 'text-[#6B1D2A]' : 'text-[#D49FA8]'}`} />
-              <h2 className="text-base font-bold">
+              <MessageSquare className={`w-4 h-4 ${accentTextClass}`} />
+              <h2 className="text-base font-bold tabular-nums">
                 Komentar Pembaca ({comments.length})
               </h2>
             </div>
@@ -652,6 +906,8 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                   className={`w-full rounded-xl border px-3.5 py-2.5 text-sm focus:border-[#6B1D2A] focus:outline-none resize-none ${
                     isSepia
                       ? 'bg-[#F4ECD8] border-[#C9B795] text-[#2E241E] placeholder:text-[#7A6855]'
+                      : isLight
+                      ? 'bg-[#FAF8F4] border-[#CBC5B9] text-[#1D1B19] placeholder:text-[#78716C]'
                       : 'bg-[#141414] border-[#333333] text-[#F7F5F0] placeholder:text-zinc-500'
                   }`}
                 />
@@ -670,7 +926,11 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             ) : (
               <div
                 className={`rounded-xl border p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 ${
-                  isSepia ? 'bg-[#F4ECD8] border-[#C9B795]' : 'bg-[#141414] border-[#2A2A2A]'
+                  isSepia
+                    ? 'bg-[#F4ECD8] border-[#C9B795]'
+                    : isLight
+                    ? 'bg-[#FAF8F4] border-[#CBC5B9]'
+                    : 'bg-[#141414] border-[#2A2A2A]'
                 }`}
               >
                 <p className="text-xs opacity-85">
@@ -696,7 +956,11 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                   <div
                     key={cmt.id}
                     className={`rounded-xl border p-3.5 space-y-1 ${
-                      isSepia ? 'bg-[#F4ECD8]/80 border-[#D4C5A9]' : 'bg-[#141414]/80 border-[#2A2A2A]'
+                      isSepia
+                        ? 'bg-[#F4ECD8]/80 border-[#D4C5A9]'
+                        : isLight
+                        ? 'bg-[#FAF8F4]/90 border-[#DDD8CD]'
+                        : 'bg-[#141414]/80 border-[#2A2A2A]'
                     }`}
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -770,6 +1034,103 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
           </button>
         </div>
       </footer>
+
+      {/* Quote Card Modal */}
+      <QuoteCardModal
+        isOpen={showQuoteModal}
+        novel={novel}
+        chapter={chapter}
+        onClose={() => setShowQuoteModal(false)}
+      />
+
+      {/* Lightweight Report Chapter Modal */}
+      {showReportModal && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Laporkan Bab"
+          onClick={() => setShowReportModal(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl bg-[#1F1F1F] border border-[#2A2A2A] p-5 sm:p-6 shadow-2xl text-[#F7F5F0] space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-[#2A2A2A] pb-3">
+              <div className="flex items-center gap-2">
+                <Flag className="w-4 h-4 text-[#D49FA8]" />
+                <h2 className="font-editorial text-lg font-semibold">Laporkan Bab {chapter.chapterNumber}</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowReportModal(false)}
+                aria-label="Tutup modal laporan"
+                className="p-1 text-zinc-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {reportSuccess ? (
+              <div className="rounded-xl bg-emerald-950/60 border border-emerald-700/60 p-4 text-center space-y-1">
+                <Check className="w-6 h-6 text-emerald-400 mx-auto" />
+                <p className="text-sm font-semibold text-[#F7F5F0]">Laporan Diterima</p>
+                <p className="text-xs text-zinc-300">
+                  Terima kasih, catatanmu diteruskan ke tim kurasi Limenatoon.
+                </p>
+              </div>
+            ) : (
+              <form onSubmit={handleReportSubmit} className="space-y-3.5">
+                <div>
+                  <label htmlFor="report-reason" className="block text-xs font-semibold text-zinc-300 mb-1.5">
+                    Alasan Laporan
+                  </label>
+                  <select
+                    id="report-reason"
+                    value={reportReason}
+                    onChange={(e) => setReportReason(e.target.value)}
+                    className="w-full rounded-xl bg-[#141414] border border-[#333333] px-3 py-2.5 text-xs sm:text-sm text-[#F7F5F0] focus:border-[#6B1D2A] focus:outline-none"
+                  >
+                    {REPORT_REASONS.map((r) => (
+                      <option key={r} value={r}>
+                        {r}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="report-notes" className="block text-xs font-semibold text-zinc-300 mb-1.5">
+                    Catatan Tambahan (Opsional)
+                  </label>
+                  <textarea
+                    id="report-notes"
+                    rows={3}
+                    value={reportNotes}
+                    onChange={(e) => setReportNotes(e.target.value)}
+                    placeholder="Jelaskan bagian bab yang perlu ditinjau..."
+                    className="w-full rounded-xl bg-[#141414] border border-[#333333] px-3 py-2.5 text-sm text-[#F7F5F0] placeholder:text-zinc-500 focus:border-[#6B1D2A] focus:outline-none resize-none"
+                  />
+                </div>
+                <div className="flex justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setShowReportModal(false)}
+                    className="rounded-xl border border-[#3A3A3A] px-4 py-2 text-xs font-semibold text-zinc-300 hover:text-white cursor-pointer"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    className="rounded-xl bg-[#6B1D2A] px-4 py-2 text-xs font-semibold text-[#F7F5F0] hover:bg-[#4A121C] cursor-pointer"
+                  >
+                    Kirim Laporan
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

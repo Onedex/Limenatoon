@@ -6,8 +6,10 @@
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
+  "orientation": "portrait-primary",
   "background_color": "#141414",
   "theme_color": "#141414",
+  "categories": ["books", "entertainment", "literature"],
   "icons": [
     {
       "src": "/pwa-192x192.png",

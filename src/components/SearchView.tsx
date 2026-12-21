@@ -7,11 +7,17 @@ import { GenreFilter } from './GenreFilter';
 
 interface SearchViewProps {
   novels: Novel[];
+  isLoading?: boolean;
   onClose: () => void;
   onSelectNovel: (novel: Novel) => void;
 }
 
-export const SearchView: React.FC<SearchViewProps> = ({ novels, onClose, onSelectNovel }) => {
+export const SearchView: React.FC<SearchViewProps> = ({
+  novels,
+  isLoading = false,
+  onClose,
+  onSelectNovel,
+}) => {
   const [query, setQuery] = useState('');
   const [selectedGenre, setSelectedGenre] = useState('Semua');
 
@@ -68,11 +74,30 @@ export const SearchView: React.FC<SearchViewProps> = ({ novels, onClose, onSelec
       {/* Results Container */}
       <div className="mx-auto w-full max-w-3xl flex-1 overflow-y-auto mt-2 pb-20">
         <p className="text-xs text-zinc-400 mb-4 tabular-nums">
-          Menemukan {filtered.length} karya {query.trim() ? `untuk "${query.trim()}"` : ''}
-          {selectedGenre !== 'Semua' ? ` · Genre ${selectedGenre}` : ''}
+          {isLoading
+            ? 'Memuat katalog Limenatoon...'
+            : `Menemukan ${filtered.length} karya${query.trim() ? ` untuk "${query.trim()}"` : ''}${
+                selectedGenre !== 'Semua' ? ` · Genre ${selectedGenre}` : ''
+              }`}
         </p>
 
-        {filtered.length === 0 ? (
+        {isLoading ? (
+          <div className="space-y-3">
+            {Array.from({ length: 5 }).map((_, idx) => (
+              <div
+                key={idx}
+                className="flex items-center gap-4 rounded-xl bg-[#1F1F1F] border border-[#2A2A2A] p-4 animate-pulse"
+              >
+                <div className="w-12 h-16 shrink-0 rounded-lg bg-[#2A2A2A]" />
+                <div className="flex-1 space-y-2">
+                  <div className="h-3 w-32 rounded bg-[#2A2A2A]" />
+                  <div className="h-4 w-56 rounded bg-[#2A2A2A]" />
+                  <div className="h-3 w-28 rounded bg-[#2A2A2A]" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : filtered.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-20 text-center">
             <Search className="w-12 h-12 text-zinc-600 mb-4" />
             <h3 className="text-lg font-bold text-[#F7F5F0]">Tidak Ada Karya Ditemukan</h3>

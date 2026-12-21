@@ -43,6 +43,7 @@ export const TopWeeklyShelf: React.FC<TopWeeklyShelfProps> = ({ novels, onSelect
                 alt={novel.title}
                 author={novel.author}
                 genre={novel.genre}
+                compact
                 className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
               />
             </div>

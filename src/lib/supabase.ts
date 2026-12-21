@@ -25,4 +25,4 @@ export const supabase: SupabaseClient | null = isSupabaseConfigured
   : null;
 
 export const SUPABASE_NOT_CONFIGURED_MESSAGE =
-  'Koneksi Supabase belum dikonfigurasi. Atur VITE_SUPABASE_URL dan VITE_SUPABASE_ANON_KEY untuk mengaktifkan akun & sinkronisasi online.';
+  'Layanan akun dan sinkronisasi online belum aktif pada pratinjau ini.';
