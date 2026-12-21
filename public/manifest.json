@@ -1,0 +1,31 @@
+{
+  "id": "/",
+  "name": "Limenatoon — Platform Baca Novel Serial",
+  "short_name": "Limenatoon",
+  "description": "Platform baca novel serial webtoon-style dari ekosistem Limena Pustaka & Limena Karya (PT Lintas Menara Nalar).",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#141414",
+  "theme_color": "#141414",
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
