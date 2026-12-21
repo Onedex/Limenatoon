@@ -1,0 +1,48 @@
+@import "tailwindcss";
+
+:root {
+  --limena-obsidian: #141414;
+  --limena-surface: #1F1F1F;
+  --limena-maroon: #6B1D2A;
+  --limena-burgundy: #4A121C;
+  --limena-ivory: #F7F5F0;
+  --limena-stone: #E8E3DA;
+  --limena-slate: #5C5855;
+  --limena-rose-muted: #D49FA8;
+}
+
+@layer utilities {
+  .scrollbar-none {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
+  }
+  .pb-safe {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+}
+
+html {
+  background-color: var(--limena-obsidian);
+  color: var(--limena-ivory);
+  scroll-behavior: smooth;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+  background-color: var(--limena-obsidian);
+  color: var(--limena-ivory);
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-editorial {
+  font-family: Georgia, "Palatino Linotype", "Book Antiqua", Palatino, serif;
+}
+
+@media print {
+  body {
+    display: none !important;
+  }
+}

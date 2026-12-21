@@ -1,0 +1,6 @@
+{
+  "name": "Limenatoon - Limena Pustaka & Karya",
+  "description": "Platform baca novel serial webtoon-style dari ekosistem penerbitan Limena (PT Lintas Menara Nalar).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
