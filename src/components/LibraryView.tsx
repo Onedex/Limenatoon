@@ -33,6 +33,7 @@ import {
 } from 'lucide-react';
 import { CoverImage } from './CoverImage';
 import { PWAInstallButton } from './PWAInstallButton';
+import { AdminReviewQueue } from './AdminReviewQueue';
 
 interface LibraryViewProps {
   novels: Novel[];
@@ -65,7 +66,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   onOpenWriter,
   onOpenSubmit,
 }) => {
-  const [subTab, setSubTab] = useState<'history' | 'myworks'>('history');
+  const [subTab, setSubTab] = useState<'history' | 'myworks' | 'review'>('history');
   const [saweriaInput, setSaweriaInput] = useState(currentUser?.saweriaUrl ?? '');
   const [saweriaSaving, setSaweriaSaving] = useState(false);
   const [saweriaError, setSaweriaError] = useState<string | null>(null);
@@ -274,8 +275,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         </section>
       )}
 
-      {/* Two Neat Sub-Tabs: Histori Baca | Karya Saya */}
-      <div className="flex flex-wrap items-center gap-3 border-b border-[#2A2A2A] pb-4 mb-6">
+          <div className="flex flex-wrap items-center gap-3 border-b border-[#2A2A2A] pb-4 mb-6">
         <button
           type="button"
           onClick={() => setSubTab('history')}
@@ -300,10 +300,26 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           <PenTool className="w-4 h-4" />
           <span>Karya Saya ({myWorks.length})</span>
         </button>
+        {currentUser?.role === 'admin' && (
+          <button
+            type="button"
+            onClick={() => setSubTab('review')}
+            className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold transition-all cursor-pointer tabular-nums ${
+              subTab === 'review'
+                ? 'bg-[#6B1D2A] text-[#F7F5F0] shadow-md shadow-[#6B1D2A]/30'
+                : 'bg-[#1F1F1F] text-zinc-300 border border-[#2A2A2A] hover:text-[#F7F5F0]'
+            }`}
+          >
+            <ShieldCheck className="w-4 h-4" />
+            <span>Antrean Review ({novels.filter((n) => (n as any).status === 'draft' || !n.status).length})</span>
+          </button>
+        )}
       </div>
 
       {/* Sub-Tab Content */}
-      {subTab === 'history' ? (
+      {subTab === 'review' && currentUser?.role === 'admin' ? (
+        <AdminReviewQueue novels={novels} onCatalogUpdated={() => window.location.reload()} onOpenNovel={onSelectNovel} />
+      ) : subTab === 'history' ? (
         historyItems.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-14 text-center rounded-2xl bg-[#1F1F1F] border border-[#2A2A2A] px-6">
             <Clock className="w-10 h-10 text-zinc-500 mb-3" />

@@ -631,6 +631,88 @@ export async function fetchAllOnlineNovels(): Promise<{ novels: Novel[]; error?:
   return { novels };
 }
 
+export async function uploadCoverImageOnline(
+  file: File
+): Promise<{ publicUrl?: string; error?: string }> {
+  if (!supabase) return { error: SUPABASE_NOT_CONFIGURED_MESSAGE };
+  const session = await getActiveAuthUserId();
+  if (!session.userId) {
+    return { error: session.error };
+  }
+
+  const fileExt = file.name.split('.').pop() || 'jpg';
+  const fileName = `cover_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${fileExt}`;
+  const filePath = `covers/${fileName}`;
+
+  const { error: uploadError } = await supabase.storage.from('covers').upload(filePath, file, {
+    upsert: true,
+  });
+
+  if (uploadError) {
+    return {
+      error: formatSupabaseError('uploadCoverImageOnline', 'Gagal mengunggah cover ke bucket covers', uploadError),
+    };
+  }
+
+  const { data: publicUrlData } = supabase.storage.from('covers').getPublicUrl(filePath);
+  return { publicUrl: publicUrlData.publicUrl };
+}
+
+export async function approveDraftNovelOnline(novelId: string): Promise<{ error?: string }> {
+  if (!supabase) return { error: SUPABASE_NOT_CONFIGURED_MESSAGE };
+  const session = await getActiveAuthUserId();
+  if (!session.userId) {
+    return { error: session.error };
+  }
+
+  // 1. Update novel status to ongoing
+  const { error: novelError } = await supabase
+    .from('novels')
+    .update({ status: 'ongoing' })
+    .eq('id', novelId);
+
+  if (novelError) {
+    return {
+      error: formatSupabaseError('approveDraftNovelOnline.novel', 'Gagal menyetujui novel', novelError),
+    };
+  }
+
+  // 2. Publish all chapters for this novel
+  const { error: chaptersError } = await supabase
+    .from('chapters')
+    .update({ status: 'published' })
+    .eq('novel_id', novelId);
+
+  if (chaptersError) {
+    return {
+      error: formatSupabaseError('approveDraftNovelOnline.chapters', 'Gagal mempublikasikan bab novel', chaptersError),
+    };
+  }
+
+  return {};
+}
+
+export async function rejectDraftNovelOnline(novelId: string): Promise<{ error?: string }> {
+  if (!supabase) return { error: SUPABASE_NOT_CONFIGURED_MESSAGE };
+  const session = await getActiveAuthUserId();
+  if (!session.userId) {
+    return { error: session.error };
+  }
+
+  const { error } = await supabase
+    .from('novels')
+    .update({ status: 'rejected' })
+    .eq('id', novelId);
+
+  if (error) {
+    return {
+      error: formatSupabaseError('rejectDraftNovelOnline', 'Gagal menolak/menghapus draft novel', error),
+    };
+  }
+
+  return {};
+}
+
 function isReleaseDayCheckError(error: SupabaseErrorLike | null | undefined): boolean {
   if (!error || error.code !== '23514') return false;
   const hay = `${error.message ?? ''} ${error.details ?? ''}`.toLowerCase();

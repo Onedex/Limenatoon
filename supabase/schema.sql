@@ -326,7 +326,7 @@ create table if not exists public.novels (
   genres text[] not null default '{}',
   label text not null default 'Karya Komunitas' check (label in ('Originals', 'Karya Komunitas')),
   release_day text not null default 'Sen' check (release_day in ('Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min', 'Tamat')),
-  status text not null default 'UP' check (status in ('UP', 'NEW', 'TAMAT')),
+  status text not null default 'draft' check (status in ('draft', 'ongoing', 'completed', 'rejected')),
   likes_count integer not null default 0,
   views_count integer not null default 0,
   rating numeric(3,2) not null default 5.0,
