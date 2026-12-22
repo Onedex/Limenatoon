@@ -12,13 +12,6 @@ interface NovelCardProps {
 export const NovelCard: React.FC<NovelCardProps> = ({ novel, onClick }) => {
   const isCommunity = novel.label === 'Karya Komunitas';
 
-  const badgeStyle =
-    novel.status === 'UP' || isCommunity
-      ? 'bg-[#6B1D2A] text-[#F7F5F0]'
-      : novel.status === 'NEW'
-      ? 'bg-[#2B3A55] text-[#F7F5F0]'
-      : 'bg-[#1E4D3B] text-[#F7F5F0]';
-
   const badgeLabel = isCommunity
     ? novel.status === 'TAMAT'
       ? 'TAMAT'
@@ -40,33 +33,6 @@ export const NovelCard: React.FC<NovelCardProps> = ({ novel, onClick }) => {
           genre={novel.genre}
           className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-500"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-65 group-hover:opacity-45 transition-opacity pointer-events-none" />
-
-        {/* Status / Community Badge */}
-        <span
-          className={`absolute top-2.5 left-2.5 rounded-md px-2 py-0.5 text-[10px] font-bold tracking-wide shadow ${badgeStyle}`}
-        >
-          {badgeLabel}
-        </span>
-
-        {/* Gratis Label */}
-        <span className="absolute top-2.5 right-2.5 rounded-md bg-[#6B1D2A]/95 px-1.5 py-0.5 text-[9px] font-bold tracking-wider text-[#F7F5F0] shadow">
-          GRATIS
-        </span>
-
-        {/* Editor Pick Badge */}
-        {novel.editorPick && (
-          <span className="absolute bottom-2.5 left-2.5 inline-flex items-center gap-1 rounded-md bg-amber-500/95 px-1.5 py-0.5 text-[9px] font-bold text-[#141414] shadow">
-            <Award className="w-2.5 h-2.5" />
-            <span>Editor</span>
-          </span>
-        )}
-
-        {/* Likes Count Overlay */}
-        <span className="absolute bottom-2.5 right-2.5 flex items-center gap-1 rounded-md bg-black/65 backdrop-blur-md px-2 py-1 text-[11px] font-medium text-[#F7F5F0] border border-white/10 tabular-nums">
-          <Heart className="w-3 h-3 text-[#D49FA8] fill-[#6B1D2A]" />
-          <span>{formatCompactCount(novel.likes)}</span>
-        </span>
       </div>
 
       {/* Metadata (Clean unboxed typography) */}
@@ -86,6 +52,25 @@ export const NovelCard: React.FC<NovelCardProps> = ({ novel, onClick }) => {
           <span aria-hidden="true">·</span>
           <span className="truncate">{novel.author}</span>
         </p>
+        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10px] text-zinc-400 mt-1 tabular-nums">
+          <span className="font-semibold text-[#D49FA8]">{badgeLabel}</span>
+          <span aria-hidden="true">·</span>
+          <span className="font-semibold text-zinc-300">GRATIS</span>
+          <span aria-hidden="true">·</span>
+          <span className="inline-flex items-center gap-1 text-zinc-300">
+            <Heart className="w-2.5 h-2.5 text-[#D49FA8] fill-[#6B1D2A]" />
+            <span>{formatCompactCount(novel.likes)}</span>
+          </span>
+          {novel.editorPick && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span className="inline-flex items-center gap-0.5 font-semibold text-amber-300">
+                <Award className="w-2.5 h-2.5" />
+                <span>Editor</span>
+              </span>
+            </>
+          )}
+        </div>
       </div>
     </button>
   );

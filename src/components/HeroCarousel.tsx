@@ -107,12 +107,6 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ novels, onSelectNove
             genre={current.genre}
             className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
           />
-          <span className="absolute top-2.5 left-2.5 rounded-md px-2 py-0.5 text-[10px] font-bold shadow bg-[#6B1D2A] text-[#F7F5F0]">
-            {isCommunity ? 'KOMUNITAS' : current.status}
-          </span>
-          <span className="absolute top-2.5 right-2.5 rounded-md bg-[#6B1D2A]/95 px-1.5 py-0.5 text-[9px] font-bold tracking-wider text-[#F7F5F0] shadow">
-            GRATIS
-          </span>
         </button>
 
         {/* Details */}
@@ -121,6 +115,12 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ novels, onSelectNove
             <span className="font-semibold text-[#D49FA8]">
               {isCommunity ? 'Karya Komunitas' : 'Limenatoon Originals'}
             </span>
+            <span aria-hidden="true" className="text-zinc-600">·</span>
+            <span className="font-semibold text-zinc-200">
+              {isCommunity ? 'KOMUNITAS' : current.status}
+            </span>
+            <span aria-hidden="true" className="text-zinc-600">·</span>
+            <span className="font-semibold text-[#D49FA8]">GRATIS</span>
             {current.editorPick && (
               <>
                 <span aria-hidden="true" className="text-zinc-600">·</span>
