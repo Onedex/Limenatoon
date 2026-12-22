@@ -9,6 +9,7 @@ export interface Chapter {
   releaseDate: string;
   likes: number;
   content: string[];
+  wordCount?: number;
   isDraft?: boolean;
 }
 

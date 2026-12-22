@@ -765,11 +765,19 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             lineHeight: settings.lineHeight,
           }}
         >
-          {chapter.content.map((paragraph, idx) => (
-            <p key={idx} className="text-left sm:text-justify">
-              {paragraph}
-            </p>
-          ))}
+          {chapter.content.map((paragraph, idx) => {
+            const parts = paragraph.split(/(\*\*.*?\*\*)/g);
+            return (
+              <p key={idx} className="text-left sm:text-justify">
+                {parts.map((part, pIdx) => {
+                  if (part.startsWith('**') && part.endsWith('**')) {
+                    return <strong key={pIdx} className="font-bold text-current">{part.slice(2, -2)}</strong>;
+                  }
+                  return part;
+                })}
+              </p>
+            );
+          })}
         </article>
 
         {/* End-of-Chapter Card & Interactions */}

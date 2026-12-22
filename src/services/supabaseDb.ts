@@ -72,7 +72,8 @@ interface ChapterRow {
   novel_id: string;
   chapter_number: number;
   title: string;
-  content: string[] | null;
+  content: string[] | string | null;
+  word_count?: number | null;
   status: 'draft' | 'published';
   release_date: string;
   likes_count: number;
@@ -188,14 +189,40 @@ function normalizeGenre(raw: string): string {
   return (OFFICIAL_GENRES as readonly string[]).includes(raw) ? raw : 'Drama / Slice of Life';
 }
 
+function parseChapterContent(rawContent: string[] | string | null | undefined): string[] {
+  if (Array.isArray(rawContent)) {
+    return rawContent.map((p) => String(p ?? ''));
+  }
+  if (typeof rawContent === 'string' && rawContent.trim()) {
+    try {
+      const parsed = JSON.parse(rawContent);
+      if (Array.isArray(parsed)) {
+        return parsed.map((p) => String(p ?? ''));
+      }
+    } catch {
+      // Not JSON string; split by double newline or single newline
+      return rawContent
+        .split(/\r?\n\s*\r?\n/)
+        .map((p) => p.trim())
+        .filter(Boolean);
+    }
+  }
+  return [];
+}
+
 function mapChapterRow(row: Partial<ChapterRow>): Chapter {
+  const paragraphs = parseChapterContent(row.content);
+  const calculatedWords = paragraphs.reduce((acc, p) => acc + p.split(/\s+/).filter(Boolean).length, 0);
+  const finalWordCount = typeof row.word_count === 'number' && row.word_count > 0 ? row.word_count : calculatedWords;
+
   return {
     id: String(row.id ?? ''),
     chapterNumber: Number(row.chapter_number ?? 1),
     title: String(row.title ?? 'Tanpa Judul'),
     releaseDate: String(row.release_date ?? ''),
     likes: Number(row.likes_count ?? 0),
-    content: Array.isArray(row.content) ? row.content : [],
+    content: paragraphs,
+    wordCount: finalWordCount,
     isDraft: row.status === 'draft',
   };
 }
