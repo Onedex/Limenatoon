@@ -9,6 +9,8 @@ import {
   normalizeSaweriaUrl,
   validateSaweriaUrl,
   getSafeSaweriaHref,
+  LIMENATOON_DEFAULT_SAWERIA_URL,
+  resolveSaweriaSupportTarget,
 } from './auth';
 import { filterVisibleChapters } from '../services/supabaseDb';
 import type { Chapter } from '../data/novels';
@@ -174,4 +176,25 @@ test('mapProfileToSafeUser carries trimmed saweriaUrl or null cleanly', () => {
     saweriaUrl: null,
   });
   assert.equal(withoutSaweria.saweriaUrl, null);
+});
+
+test('resolveSaweriaSupportTarget uses personal link when valid and falls back to official Limenatoon link', () => {
+  const personal = resolveSaweriaSupportTarget('https://saweria.co/penulis_hebat');
+  assert.deepEqual(personal, {
+    href: 'https://saweria.co/penulis_hebat',
+    label: 'Suka cerita ini? Dukung penulis via Saweria',
+    isAuthorPersonal: true,
+  });
+
+  const expectedFallback = {
+    href: LIMENATOON_DEFAULT_SAWERIA_URL,
+    label: 'Suka cerita ini? Dukung tim Limenatoon via Saweria',
+    isAuthorPersonal: false,
+  };
+  assert.equal(LIMENATOON_DEFAULT_SAWERIA_URL, 'https://saweria.co/limenatoon');
+  assert.deepEqual(resolveSaweriaSupportTarget(null), expectedFallback);
+  assert.deepEqual(resolveSaweriaSupportTarget(undefined), expectedFallback);
+  assert.deepEqual(resolveSaweriaSupportTarget(''), expectedFallback);
+  assert.deepEqual(resolveSaweriaSupportTarget('   '), expectedFallback);
+  assert.deepEqual(resolveSaweriaSupportTarget('https://invalid.example/x'), expectedFallback);
 });

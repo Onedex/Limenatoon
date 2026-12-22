@@ -118,10 +118,32 @@ export function validateSaweriaUrl(raw: string): string | undefined {
   return undefined;
 }
 
+export const LIMENATOON_DEFAULT_SAWERIA_URL = 'https://saweria.co/limenatoon';
+
 export function getSafeSaweriaHref(raw?: string | null): string | null {
   if (!raw || typeof raw !== 'string') return null;
   if (validateSaweriaUrl(raw)) return null;
   return normalizeSaweriaUrl(raw);
+}
+
+export function resolveSaweriaSupportTarget(authorSaweriaUrl?: string | null): {
+  href: string;
+  label: string;
+  isAuthorPersonal: boolean;
+} {
+  const personalHref = getSafeSaweriaHref(authorSaweriaUrl);
+  if (personalHref) {
+    return {
+      href: personalHref,
+      label: 'Suka cerita ini? Dukung penulis via Saweria',
+      isAuthorPersonal: true,
+    };
+  }
+  return {
+    href: LIMENATOON_DEFAULT_SAWERIA_URL,
+    label: 'Suka cerita ini? Dukung tim Limenatoon via Saweria',
+    isAuthorPersonal: false,
+  };
 }
 
 export function mapProfileToSafeUser(params: {
