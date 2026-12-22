@@ -29,6 +29,7 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { CoverImage } from './CoverImage';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface LibraryViewProps {
   novels: Novel[];
@@ -482,13 +483,14 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         </section>
       )}
 
-      {/* Footer + Hidden Portal Tim Limena Link */}
-      <footer className="mt-8 pt-6 border-t border-[#2A2A2A] text-center space-y-2 text-xs text-zinc-400 leading-relaxed">
+      {/* Footer + Discreet PWA Install & Hidden Portal Tim Limena Link */}
+      <footer className="mt-8 pt-6 border-t border-[#2A2A2A] text-center space-y-3 text-xs text-zinc-400 leading-relaxed">
         <p>
           Limenatoon — Platform baca &amp; tulis gratis dalam ekosistem Limena Pustaka &amp; Limena Karya (PT Lintas Menara Nalar).
         </p>
-        {currentUser?.role !== 'admin' && (
-          <p>
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          <PWAInstallButton />
+          {currentUser?.role !== 'admin' && (
             <button
               type="button"
               onClick={onOpenAdminPortal}
@@ -496,8 +498,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             >
               Portal Tim Limena
             </button>
-          </p>
-        )}
+          )}
+        </div>
       </footer>
     </div>
   );

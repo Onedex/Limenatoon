@@ -1,7 +1,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
 const env = (import.meta as { env?: Record<string, string | undefined> }).env ?? {};
-const rawUrl = (env.VITE_SUPABASE_URL ?? '').trim();
+const rawUrl = (env.VITE_SUPABASE_URL ?? '').trim().replace(/\/+$/, '');
 const rawAnonKey = (env.VITE_SUPABASE_ANON_KEY ?? '').trim();
 
 const hasValidUrl =
@@ -9,7 +9,7 @@ const hasValidUrl =
   !rawUrl.includes('YOUR_PROJECT_REF');
 
 const hasValidKey =
-  rawAnonKey.length >= 20 &&
+  (rawAnonKey.startsWith('sb_publishable_') || rawAnonKey.length >= 20) &&
   !rawAnonKey.includes('YOUR_SUPABASE_ANON_KEY');
 
 export const isSupabaseConfigured = hasValidUrl && hasValidKey;

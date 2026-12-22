@@ -1,6 +1,5 @@
 import React from 'react';
 import { Compass, Bookmark, Search, Home, PenTool, User, ShieldCheck } from 'lucide-react';
-import { PWAInstallButton } from './PWAInstallButton';
 import { LimenaMark } from './LimenaLogo';
 import type { SafeUser } from '../utils/auth';
 
@@ -26,22 +25,22 @@ export const Navbar: React.FC<NavbarProps> = ({
   return (
     <>
       {/* Desktop / Sticky Top Header */}
-      <header className="sticky top-0 z-40 w-full border-b border-[#2A2A2A] bg-[#141414]/95 backdrop-blur-md">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+      <header className="sticky top-0 z-40 w-full max-w-full overflow-x-clip border-b border-[#2A2A2A] bg-[#141414]/95 backdrop-blur-md">
+        <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-2 sm:gap-3 px-3 py-3 sm:px-6">
           {/* Brand Zone */}
           <button
             type="button"
             onClick={() => onSelectTab('home')}
-            className="flex items-center gap-2.5 text-left group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6B1D2A] rounded-xl cursor-pointer shrink-0"
+            className="flex items-center gap-2.5 text-left group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6B1D2A] rounded-xl cursor-pointer min-w-0 flex-1 md:flex-none"
           >
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#6B1D2A] text-[#F7F5F0] shadow-md shadow-[#6B1D2A]/30 group-hover:bg-[#4A121C] transition-colors shrink-0">
               <LimenaMark size={22} inkColor="#F7F5F0" accentColor="#141414" />
             </div>
-            <div className="min-w-0">
-              <span className="font-editorial text-lg font-semibold tracking-wide text-[#F7F5F0] block leading-none whitespace-nowrap">
+            <div className="min-w-0 flex-1">
+              <span className="font-editorial text-lg font-semibold tracking-wide text-[#F7F5F0] block leading-none truncate">
                 Limenatoon
               </span>
-              <span className="text-[9px] text-[#D49FA8] font-semibold tracking-[0.12em] uppercase mt-1 block whitespace-nowrap">
+              <span className="text-[9px] text-[#D49FA8] font-semibold tracking-[0.1em] uppercase mt-1 block truncate">
                 BY LIMENA &bull; PT LINTAS MENARA NALAR
               </span>
             </div>
@@ -101,7 +100,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               type="button"
               onClick={onOpenSearch}
               aria-label="Cari novel atau buku"
-              className="hidden sm:flex items-center gap-2 rounded-xl border border-[#2A2A2A] bg-[#1F1F1F] px-3 py-2 text-xs text-zinc-300 hover:border-zinc-600 hover:text-[#F7F5F0] transition-colors cursor-pointer min-h-[40px]"
+              className="hidden md:flex items-center gap-2 rounded-xl border border-[#2A2A2A] bg-[#1F1F1F] px-3 py-2 text-xs text-zinc-300 hover:border-zinc-600 hover:text-[#F7F5F0] transition-colors cursor-pointer min-h-[40px]"
             >
               <Search className="w-4 h-4 text-[#D49FA8]" />
               <span className="hidden lg:inline whitespace-nowrap">Cari judul...</span>
@@ -129,8 +128,6 @@ export const Navbar: React.FC<NavbarProps> = ({
                 </>
               )}
             </button>
-
-            <PWAInstallButton />
           </div>
         </div>
       </header>
@@ -138,27 +135,27 @@ export const Navbar: React.FC<NavbarProps> = ({
       {/* Mobile Bottom Navigation Bar (5 Tabs: Beranda | Jadwal | Tulis | Pustaka | Cari) */}
       <nav
         aria-label="Navigasi Bawah"
-        className="fixed bottom-0 left-0 right-0 z-40 md:hidden border-t border-[#2A2A2A] bg-[#141414]/95 backdrop-blur-md pb-safe"
+        className="fixed bottom-0 inset-x-0 z-40 w-full max-w-full overflow-x-clip md:hidden border-t border-[#2A2A2A] bg-[#141414]/95 backdrop-blur-md pb-safe"
       >
-        <div className="grid grid-cols-5 items-center h-16 px-1">
+        <div className="grid grid-cols-5 items-center h-16 w-full px-1.5">
           <button
             type="button"
             onClick={() => onSelectTab('home')}
             aria-current={currentTab === 'home' ? 'page' : undefined}
-            className={`flex flex-col items-center justify-center gap-1 h-full rounded-xl transition-colors cursor-pointer ${
+            className={`flex w-full min-w-0 flex-col items-center justify-center gap-1 h-full rounded-xl transition-colors cursor-pointer ${
               currentTab === 'home'
                 ? 'text-[#F7F5F0] font-semibold'
                 : 'text-zinc-400 hover:text-zinc-200'
             }`}
           >
             <span
-              className={`flex h-7 w-10 items-center justify-center rounded-full transition-colors ${
+              className={`flex h-7 w-9 items-center justify-center rounded-full transition-colors ${
                 currentTab === 'home' ? 'bg-[#6B1D2A] text-[#F7F5F0]' : ''
               }`}
             >
               <Home className="w-4 h-4" />
             </span>
-            <span className={`text-[10px] leading-none ${currentTab === 'home' ? 'text-[#D49FA8]' : ''}`}>
+            <span className={`text-[10px] leading-none truncate max-w-full ${currentTab === 'home' ? 'text-[#D49FA8]' : ''}`}>
               Beranda
             </span>
           </button>
@@ -167,20 +164,20 @@ export const Navbar: React.FC<NavbarProps> = ({
             type="button"
             onClick={() => onSelectTab('schedule')}
             aria-current={currentTab === 'schedule' ? 'page' : undefined}
-            className={`flex flex-col items-center justify-center gap-1 h-full rounded-xl transition-colors cursor-pointer ${
+            className={`flex w-full min-w-0 flex-col items-center justify-center gap-1 h-full rounded-xl transition-colors cursor-pointer ${
               currentTab === 'schedule'
                 ? 'text-[#F7F5F0] font-semibold'
                 : 'text-zinc-400 hover:text-zinc-200'
             }`}
           >
             <span
-              className={`flex h-7 w-10 items-center justify-center rounded-full transition-colors ${
+              className={`flex h-7 w-9 items-center justify-center rounded-full transition-colors ${
                 currentTab === 'schedule' ? 'bg-[#6B1D2A] text-[#F7F5F0]' : ''
               }`}
             >
               <Compass className="w-4 h-4" />
             </span>
-            <span className={`text-[10px] leading-none ${currentTab === 'schedule' ? 'text-[#D49FA8]' : ''}`}>
+            <span className={`text-[10px] leading-none truncate max-w-full ${currentTab === 'schedule' ? 'text-[#D49FA8]' : ''}`}>
               Jadwal
             </span>
           </button>
@@ -189,14 +186,14 @@ export const Navbar: React.FC<NavbarProps> = ({
             type="button"
             onClick={() => onSelectTab('write')}
             aria-current={currentTab === 'write' ? 'page' : undefined}
-            className={`flex flex-col items-center justify-center gap-1 h-full rounded-xl transition-colors cursor-pointer ${
+            className={`flex w-full min-w-0 flex-col items-center justify-center gap-1 h-full rounded-xl transition-colors cursor-pointer ${
               currentTab === 'write'
                 ? 'text-[#F7F5F0] font-semibold'
                 : 'text-zinc-400 hover:text-zinc-200'
             }`}
           >
             <span
-              className={`flex h-7 w-10 items-center justify-center rounded-full transition-colors ${
+              className={`flex h-7 w-9 items-center justify-center rounded-full transition-colors ${
                 currentTab === 'write'
                   ? 'bg-[#6B1D2A] text-[#F7F5F0]'
                   : 'bg-[#6B1D2A]/25 text-[#D49FA8]'
@@ -204,7 +201,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             >
               <PenTool className="w-4 h-4" />
             </span>
-            <span className={`text-[10px] leading-none ${currentTab === 'write' ? 'text-[#D49FA8]' : ''}`}>
+            <span className={`text-[10px] leading-none truncate max-w-full ${currentTab === 'write' ? 'text-[#D49FA8]' : ''}`}>
               Tulis
             </span>
           </button>
@@ -213,20 +210,20 @@ export const Navbar: React.FC<NavbarProps> = ({
             type="button"
             onClick={() => onSelectTab('library')}
             aria-current={currentTab === 'library' ? 'page' : undefined}
-            className={`flex flex-col items-center justify-center gap-1 h-full rounded-xl transition-colors cursor-pointer ${
+            className={`flex w-full min-w-0 flex-col items-center justify-center gap-1 h-full rounded-xl transition-colors cursor-pointer ${
               currentTab === 'library'
                 ? 'text-[#F7F5F0] font-semibold'
                 : 'text-zinc-400 hover:text-zinc-200'
             }`}
           >
             <span
-              className={`flex h-7 w-10 items-center justify-center rounded-full transition-colors ${
+              className={`flex h-7 w-9 items-center justify-center rounded-full transition-colors ${
                 currentTab === 'library' ? 'bg-[#6B1D2A] text-[#F7F5F0]' : ''
               }`}
             >
               <Bookmark className="w-4 h-4" />
             </span>
-            <span className={`text-[10px] leading-none ${currentTab === 'library' ? 'text-[#D49FA8]' : ''}`}>
+            <span className={`text-[10px] leading-none truncate max-w-full ${currentTab === 'library' ? 'text-[#D49FA8]' : ''}`}>
               Pustaka
             </span>
           </button>
@@ -234,12 +231,12 @@ export const Navbar: React.FC<NavbarProps> = ({
           <button
             type="button"
             onClick={onOpenSearch}
-            className="flex flex-col items-center justify-center gap-1 h-full rounded-xl text-zinc-400 hover:text-zinc-200 transition-colors cursor-pointer"
+            className="flex w-full min-w-0 flex-col items-center justify-center gap-1 h-full rounded-xl text-zinc-400 hover:text-zinc-200 transition-colors cursor-pointer"
           >
-            <span className="flex h-7 w-10 items-center justify-center rounded-full">
+            <span className="flex h-7 w-9 items-center justify-center rounded-full">
               <Search className="w-4 h-4" />
             </span>
-            <span className="text-[10px] leading-none">Cari</span>
+            <span className="text-[10px] leading-none truncate max-w-full">Cari</span>
           </button>
         </div>
       </nav>

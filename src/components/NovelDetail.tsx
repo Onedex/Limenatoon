@@ -68,6 +68,7 @@ export const NovelDetail: React.FC<NovelDetailProps> = ({
   const [following, setFollowing] = useState(false);
   const [followerCount, setFollowerCount] = useState(0);
   const [sortAsc, setSortAsc] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const isCommunity = novel.label === 'Karya Komunitas';
   const totalWords = useMemo(() => countNovelWords(novel, false), [novel]);
@@ -139,7 +140,12 @@ export const NovelDetail: React.FC<NovelDetailProps> = ({
       return;
     }
     if (!isSupabaseConfigured) return;
+    setActionError(null);
     const res = await toggleLikeOnline('novel', novel.id, currentUser.id);
+    if (res.error) {
+      setActionError(res.error);
+      return;
+    }
     setLiked(res.liked);
     setLikesCount(novel.likes + res.count);
   };
@@ -150,7 +156,12 @@ export const NovelDetail: React.FC<NovelDetailProps> = ({
       return;
     }
     if (!isSupabaseConfigured) return;
+    setActionError(null);
     const result = await toggleFollowOnline(authorKey, currentUser.id);
+    if (result.error) {
+      setActionError(result.error);
+      return;
+    }
     setFollowing(result.following);
     setFollowerCount(result.count);
   };
@@ -218,6 +229,21 @@ export const NovelDetail: React.FC<NovelDetailProps> = ({
       </header>
 
       <main className="mx-auto max-w-4xl px-4 py-6">
+        {actionError && (
+          <div
+            role="alert"
+            className="mb-4 flex items-center justify-between gap-2 rounded-xl bg-[#2A171A] border border-[#6B1D2A] px-3.5 py-2.5 text-xs text-red-300"
+          >
+            <span>{actionError}</span>
+            <button
+              type="button"
+              onClick={() => setActionError(null)}
+              className="text-zinc-300 hover:text-white cursor-pointer shrink-0"
+            >
+              Tutup
+            </button>
+          </div>
+        )}
         {/* Header Card */}
         <div className="flex flex-col sm:flex-row gap-6 items-center sm:items-start bg-[#1F1F1F] border border-[#2A2A2A] rounded-2xl p-6 shadow-xl">
           <div className="w-40 sm:w-48 aspect-[2/3] shrink-0 rounded-xl overflow-hidden shadow-2xl border border-white/10">

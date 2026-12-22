@@ -31,7 +31,7 @@ import {
   fetchUserProfile,
   signOutFromSupabase,
   fetchAllOnlineNovels,
-  upsertNovelOnline,
+  insertNovelOnline,
   updateNovelOnline,
   deleteNovelOnline,
   insertChapterOnline,
@@ -151,7 +151,10 @@ export default function App() {
   }, [currentUser, refreshUserLibrary]);
 
   const allNovels = useMemo(
-    () => (isSupabaseConfigured && !catalogError ? onlineNovels : NOVELS_DATA),
+    () =>
+      isSupabaseConfigured && !catalogError && onlineNovels.length > 0
+        ? onlineNovels
+        : NOVELS_DATA,
     [onlineNovels, catalogError]
   );
 
@@ -283,10 +286,10 @@ export default function App() {
     }
     const existingIds = allNovels.map((n) => n.id);
     const created = createCommunityNovel(input, existingIds);
-    const { error } = await upsertNovelOnline(created);
+    const { novel: savedNovel, error } = await insertNovelOnline(created);
     if (error) return { error };
     await loadCatalog();
-    return { novel: created };
+    return { novel: savedNovel ?? created };
   };
 
   const handleUpdateNovel = async (
@@ -429,7 +432,7 @@ export default function App() {
     }
 
     return (
-      <div className="min-h-screen bg-[#141414] text-[#F7F5F0]">
+      <div className="min-h-screen bg-[#141414] text-[#F7F5F0] overflow-x-clip">
         <Navbar
           currentTab={currentTab}
           currentUser={currentUser}
@@ -447,7 +450,7 @@ export default function App() {
               <div className="flex items-center gap-2 min-w-0">
                 <WifiOff className="w-4 h-4 text-[#D49FA8] shrink-0" />
                 <p className="truncate">
-                  Sinkronisasi katalog online sedang terkendala. Menampilkan katalog tersimpan.
+                  {catalogError} — Menampilkan katalog tersimpan.
                 </p>
               </div>
               <button

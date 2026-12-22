@@ -112,6 +112,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   const [commentText, setCommentText] = useState('');
   const [commentError, setCommentError] = useState('');
   const [commentSending, setCommentSending] = useState(false);
+  const [interactionError, setInteractionError] = useState<string | null>(null);
 
   const [reportReason, setReportReason] = useState(REPORT_REASONS[0]);
   const [reportNotes, setReportNotes] = useState('');
@@ -265,7 +266,12 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       return;
     }
     if (!isSupabaseConfigured) return;
+    setInteractionError(null);
     const res = await toggleLikeOnline('chapter', chapter.id, currentUser.id);
+    if (res.error) {
+      setInteractionError(res.error);
+      return;
+    }
     setLiked(res.liked);
     setLikesCount(chapter.likes + res.count);
     if (res.liked) {
@@ -284,7 +290,12 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       return;
     }
     if (!isSupabaseConfigured) return;
+    setInteractionError(null);
     const res = await toggleFollowOnline(authorKey, currentUser.id);
+    if (res.error) {
+      setInteractionError(res.error);
+      return;
+    }
     setFollowing(res.following);
     setFollowerCount(res.count);
   };
@@ -664,6 +675,22 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
         className="mx-auto max-w-[680px] px-5 pt-24 pb-36"
         onClick={() => setShowBars((prev) => !prev)}
       >
+        {interactionError && (
+          <div
+            role="alert"
+            onClick={(e) => e.stopPropagation()}
+            className="mb-4 flex items-center justify-between gap-2 rounded-xl bg-[#2A171A] border border-[#6B1D2A] px-3.5 py-2.5 text-xs text-red-300"
+          >
+            <span>{interactionError}</span>
+            <button
+              type="button"
+              onClick={() => setInteractionError(null)}
+              className="text-zinc-300 hover:text-white cursor-pointer shrink-0"
+            >
+              Tutup
+            </button>
+          </div>
+        )}
         <div className="mb-8 text-center border-b border-current/15 pb-6">
           <span
             className={`text-xs font-semibold tracking-wider uppercase block mb-1.5 tabular-nums ${accentTextClass}`}

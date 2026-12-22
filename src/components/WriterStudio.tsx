@@ -169,6 +169,8 @@ export const WriterStudio: React.FC<WriterStudioProps> = ({
   } | null>(null);
   const [confirmDeleteNovelId, setConfirmDeleteNovelId] = useState<string | null>(null);
   const [confirmDeleteChapterId, setConfirmDeleteChapterId] = useState<string | null>(null);
+  const [isSavingNovel, setIsSavingNovel] = useState(false);
+  const [isSavingChapter, setIsSavingChapter] = useState(false);
 
   useEffect(() => {
     if (editingNovelId) {
@@ -292,6 +294,7 @@ export const WriterStudio: React.FC<WriterStudioProps> = ({
     if (Object.keys(errors).length > 0) return;
 
     if (editingNovelId) {
+      setIsSavingNovel(true);
       const res = await onUpdateNovel(editingNovelId, {
         title: input.title.trim(),
         genre: input.genre,
@@ -307,8 +310,11 @@ export const WriterStudio: React.FC<WriterStudioProps> = ({
             }
           : {}),
       });
+      setIsSavingNovel(false);
       if (res.error) {
         setNovelErrors({ title: res.error });
+        setBannerNotice({ message: res.error, isError: true });
+        window.scrollTo({ top: 0 });
         return;
       }
       setBannerNotice({
@@ -320,9 +326,14 @@ export const WriterStudio: React.FC<WriterStudioProps> = ({
       return;
     }
 
+    setIsSavingNovel(true);
     const res = await onCreateNovel(input);
+    setIsSavingNovel(false);
     if (res.error || !res.novel) {
-      setNovelErrors({ title: res.error ?? 'Gagal membuat novel baru.' });
+      const errMsg = res.error ?? 'Gagal membuat novel baru.';
+      setNovelErrors({ title: errMsg });
+      setBannerNotice({ message: errMsg, isError: true });
+      window.scrollTo({ top: 0 });
       return;
     }
     const created = res.novel;
@@ -342,13 +353,18 @@ export const WriterStudio: React.FC<WriterStudioProps> = ({
     setChapterErrors(errors);
     if (Object.keys(errors).length > 0) return;
 
+    setIsSavingChapter(true);
     const res = await onPublishChapter(selectedNovel.id, {
       title: chapterTitle,
       contentText: chapterContent,
       isDraft,
     });
+    setIsSavingChapter(false);
     if (res.error || !res.chapter) {
-      setChapterErrors({ title: res.error ?? 'Gagal menyimpan bab.' });
+      const errMsg = res.error ?? 'Gagal menyimpan bab.';
+      setChapterErrors({ title: errMsg });
+      setBannerNotice({ message: errMsg, isError: true });
+      window.scrollTo({ top: 0 });
       return;
     }
     const saved = res.chapter;
@@ -785,10 +801,17 @@ export const WriterStudio: React.FC<WriterStudioProps> = ({
 
           <button
             type="submit"
-            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-[#6B1D2A] px-6 py-3 text-sm font-semibold text-[#F7F5F0] shadow-lg shadow-[#6B1D2A]/30 hover:bg-[#4A121C] cursor-pointer"
+            disabled={isSavingNovel}
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-[#6B1D2A] px-6 py-3 text-sm font-semibold text-[#F7F5F0] shadow-lg shadow-[#6B1D2A]/30 hover:bg-[#4A121C] disabled:opacity-60 cursor-pointer"
           >
             {editingNovelId ? <Save className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
-            <span>{editingNovelId ? 'Simpan Perubahan' : 'Buat Cerita & Tulis Bab 1'}</span>
+            <span>
+              {isSavingNovel
+                ? 'Menyimpan...'
+                : editingNovelId
+                ? 'Simpan Perubahan'
+                : 'Buat Cerita & Tulis Bab 1'}
+            </span>
           </button>
         </form>
       )}
@@ -965,19 +988,21 @@ export const WriterStudio: React.FC<WriterStudioProps> = ({
                 <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2">
                   <button
                     type="button"
+                    disabled={isSavingChapter}
                     onClick={() => handleSaveChapter(true)}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#3A3A3A] bg-[#141414] px-5 py-3 text-sm font-semibold text-zinc-200 hover:border-[#6B1D2A] hover:text-[#F7F5F0] cursor-pointer"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#3A3A3A] bg-[#141414] px-5 py-3 text-sm font-semibold text-zinc-200 hover:border-[#6B1D2A] hover:text-[#F7F5F0] disabled:opacity-60 cursor-pointer"
                   >
                     <Save className="w-4 h-4" />
-                    <span>Simpan Draf</span>
+                    <span>{isSavingChapter ? 'Menyimpan...' : 'Simpan Draf'}</span>
                   </button>
                   <button
                     type="button"
+                    disabled={isSavingChapter}
                     onClick={() => handleSaveChapter(false)}
-                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#6B1D2A] px-6 py-3 text-sm font-semibold text-[#F7F5F0] shadow-lg shadow-[#6B1D2A]/30 hover:bg-[#4A121C] cursor-pointer"
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#6B1D2A] px-6 py-3 text-sm font-semibold text-[#F7F5F0] shadow-lg shadow-[#6B1D2A]/30 hover:bg-[#4A121C] disabled:opacity-60 cursor-pointer"
                   >
                     <Send className="w-4 h-4" />
-                    <span>Terbitkan Bab</span>
+                    <span>{isSavingChapter ? 'Menerbitkan...' : 'Terbitkan Bab'}</span>
                   </button>
                 </div>
               </div>

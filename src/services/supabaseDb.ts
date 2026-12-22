@@ -87,6 +87,65 @@ interface CommentRow {
   created_at: string;
 }
 
+interface SupabaseErrorLike {
+  message?: string;
+  code?: string;
+  details?: string;
+  hint?: string;
+}
+
+function logSupabaseError(context: string, error: SupabaseErrorLike | null | undefined): void {
+  if (!error) return;
+  console.error(`[Limenatoon Supabase] ${context}`, {
+    code: error.code ?? null,
+    message: error.message ?? null,
+    details: error.details ?? null,
+    hint: error.hint ?? null,
+  });
+}
+
+function logSupabaseReadWarn(context: string, error: SupabaseErrorLike | null | undefined): void {
+  if (!error) return;
+  console.warn(`[Limenatoon Supabase] ${context}`, {
+    code: error.code ?? null,
+    message: error.message ?? null,
+    details: error.details ?? null,
+    hint: error.hint ?? null,
+  });
+}
+
+function formatSupabaseError(
+  context: string,
+  fallbackMessage: string,
+  error: SupabaseErrorLike | null | undefined,
+  readOnly = false
+): string {
+  if (!error) return fallbackMessage;
+  if (readOnly) {
+    logSupabaseReadWarn(context, error);
+  } else {
+    logSupabaseError(context, error);
+  }
+  const codePrefix = error.code ? `[${error.code}] ` : '';
+  const detail = error.message ? `${codePrefix}${error.message}` : '';
+  return detail ? `${fallbackMessage}: ${detail}` : fallbackMessage;
+}
+
+async function getActiveAuthUserId(): Promise<{ userId?: string; error?: string }> {
+  if (!supabase) return { error: SUPABASE_NOT_CONFIGURED_MESSAGE };
+  const { data, error } = await supabase.auth.getSession();
+  if (error) {
+    return {
+      error: formatSupabaseError('auth.getSession', 'Gagal memeriksa sesi login', error),
+    };
+  }
+  const uid = data.session?.user?.id;
+  if (!uid) {
+    return { error: 'Sesi login tidak aktif atau telah berakhir. Silakan masuk kembali.' };
+  }
+  return { userId: uid };
+}
+
 function normalizeLabel(raw: string): WorkLabel {
   return raw === 'Originals' ? 'Originals' : 'Karya Komunitas';
 }
@@ -105,28 +164,32 @@ function normalizeGenre(raw: string): string {
   return (OFFICIAL_GENRES as readonly string[]).includes(raw) ? raw : 'Drama / Slice of Life';
 }
 
-function mapChapterRow(row: ChapterRow): Chapter {
+function mapChapterRow(row: Partial<ChapterRow>): Chapter {
   return {
-    id: row.id,
-    chapterNumber: row.chapter_number,
-    title: row.title,
-    releaseDate: row.release_date,
-    likes: row.likes_count ?? 0,
+    id: String(row.id ?? ''),
+    chapterNumber: Number(row.chapter_number ?? 1),
+    title: String(row.title ?? 'Tanpa Judul'),
+    releaseDate: String(row.release_date ?? ''),
+    likes: Number(row.likes_count ?? 0),
     content: Array.isArray(row.content) ? row.content : [],
     isDraft: row.status === 'draft',
   };
 }
 
-function mapNovelRow(row: NovelRow, chapters: Chapter[]): Novel {
-  const primaryGenre = normalizeGenre(row.genre);
-  const label = normalizeLabel(row.label);
+function mapNovelRow(row: Partial<NovelRow>, chapters: Chapter[]): Novel {
+  const primaryGenre = normalizeGenre(String(row.genre ?? 'Drama / Slice of Life'));
+  const label = normalizeLabel(String(row.label ?? 'Karya Komunitas'));
+  const resolvedAuthor =
+    (typeof row.author === 'string' && row.author.trim()) ||
+    (typeof row.author_username === 'string' && row.author_username.trim()) ||
+    'Penulis Limena';
   return {
-    id: row.id,
-    title: row.title,
-    author: row.author,
+    id: String(row.id ?? ''),
+    title: String(row.title ?? 'Tanpa Judul'),
+    author: resolvedAuthor,
     authorId: row.author_id ?? undefined,
     authorUsername: row.author_username ?? undefined,
-    synopsis: row.synopsis,
+    synopsis: String(row.synopsis ?? ''),
     coverImage: row.cover_image ?? '',
     genre: primaryGenre,
     genres:
@@ -134,15 +197,15 @@ function mapNovelRow(row: NovelRow, chapters: Chapter[]): Novel {
         ? row.genres.map(normalizeGenre)
         : [primaryGenre],
     label,
-    releaseDay: normalizeReleaseDay(row.release_day),
-    status: normalizeStatus(row.status),
-    likes: row.likes_count ?? 0,
-    views: row.views_count ?? 0,
+    releaseDay: normalizeReleaseDay(String(row.release_day ?? 'Sen')),
+    status: normalizeStatus(String(row.status ?? 'UP')),
+    likes: Number(row.likes_count ?? 0),
+    views: Number(row.views_count ?? 0),
     rating: Number(row.rating ?? 5.0),
     isCommunity: label === 'Karya Komunitas',
     featuredInHero: Boolean(row.featured_in_hero),
     editorPick: Boolean(row.editor_pick),
-    createdAt: Date.parse(row.created_at) || Date.now(),
+    createdAt: row.created_at ? Date.parse(row.created_at) || Date.now() : Date.now(),
     chapters,
   };
 }
@@ -169,25 +232,54 @@ export async function fetchUserProfile(userId: string, email: string): Promise<S
   if (!supabase) return null;
   const { data, error } = await supabase
     .from('profiles')
-    .select('id, full_name, username, role, created_at')
+    .select('*')
     .eq('id', userId)
     .maybeSingle();
 
-  if (error || !data) return null;
-  const row = data as ProfileRow;
+  if (error) {
+    logSupabaseReadWarn('fetchUserProfile', error);
+    return null;
+  }
+  if (!data) return null;
+  const row = data as Partial<ProfileRow>;
   return mapProfileToSafeUser({
-    id: row.id,
+    id: String(row.id ?? userId),
     email,
-    fullName: row.full_name,
-    username: row.username,
-    role: row.role,
+    fullName: String(row.full_name ?? email.split('@')[0] ?? 'Member'),
+    username: String(row.username ?? email.split('@')[0] ?? 'member'),
+    role: row.role === 'admin' ? 'admin' : 'member',
     createdAt: row.created_at,
   });
 }
 
+async function ensureMemberProfileIfMissing(params: {
+  id: string;
+  email: string;
+  fullName: string;
+  username: string;
+}): Promise<void> {
+  if (!supabase) return;
+  const { error } = await supabase.from('profiles').upsert(
+    {
+      id: params.id,
+      full_name: params.fullName,
+      username: params.username,
+      role: 'member',
+    },
+    { onConflict: 'id', ignoreDuplicates: true }
+  );
+  if (error) {
+    logSupabaseError('ensureMemberProfileIfMissing', error);
+  }
+}
+
 export async function getActiveSessionUser(): Promise<SafeUser | null> {
   if (!supabase) return null;
-  const { data } = await supabase.auth.getSession();
+  const { data, error } = await supabase.auth.getSession();
+  if (error) {
+    logSupabaseError('getActiveSessionUser', error);
+    return null;
+  }
   const user = data.session?.user;
   if (!user) return null;
 
@@ -198,6 +290,12 @@ export async function getActiveSessionUser(): Promise<SafeUser | null> {
   const metaUsername = normalizeUsername(
     String(user.user_metadata?.username ?? user.email?.split('@')[0] ?? 'member')
   );
+  await ensureMemberProfileIfMissing({
+    id: user.id,
+    email: user.email ?? '',
+    fullName: metaName,
+    username: metaUsername,
+  });
   return mapProfileToSafeUser({
     id: user.id,
     email: user.email ?? '',
@@ -220,23 +318,35 @@ export async function signInWithSupabase(
   });
 
   if (error || !data.user) {
+    if (error) logSupabaseError('signInWithSupabase', error);
     return { error: 'Email atau password tidak sesuai.' };
   }
 
   const profile = await fetchUserProfile(data.user.id, data.user.email ?? email);
+  if (profile) {
+    return { user: profile };
+  }
+
+  const fallbackName = String(data.user.user_metadata?.full_name ?? email.split('@')[0]);
+  const fallbackUsername = normalizeUsername(
+    String(data.user.user_metadata?.username ?? email.split('@')[0])
+  );
+  await ensureMemberProfileIfMissing({
+    id: data.user.id,
+    email: data.user.email ?? email,
+    fullName: fallbackName,
+    username: fallbackUsername,
+  });
+
   return {
-    user:
-      profile ??
-      mapProfileToSafeUser({
-        id: data.user.id,
-        email: data.user.email ?? email,
-        fullName: String(data.user.user_metadata?.full_name ?? email.split('@')[0]),
-        username: normalizeUsername(
-          String(data.user.user_metadata?.username ?? email.split('@')[0])
-        ),
-        role: 'member',
-        createdAt: data.user.created_at,
-      }),
+    user: mapProfileToSafeUser({
+      id: data.user.id,
+      email: data.user.email ?? email,
+      fullName: fallbackName,
+      username: fallbackUsername,
+      role: 'member',
+      createdAt: data.user.created_at,
+    }),
   };
 }
 
@@ -264,11 +374,18 @@ export async function signUpMemberWithSupabase(params: {
   });
 
   if (error) {
+    logSupabaseError('signUpMemberWithSupabase', error);
     const msg = error.message.toLowerCase();
     if (msg.includes('already') || msg.includes('registered')) {
       return { error: 'Email sudah terdaftar.' };
     }
-    return { error: 'Gagal mendaftar akun. Periksa kembali data Anda.' };
+    return {
+      error: formatSupabaseError(
+        'signUpMemberWithSupabase',
+        'Gagal mendaftar akun',
+        error
+      ),
+    };
   }
 
   if (!data.user) {
@@ -287,8 +404,11 @@ export async function signUpMemberWithSupabase(params: {
       { onConflict: 'id' }
     );
 
-    if (profileError && profileError.message.toLowerCase().includes('username')) {
-      return { error: 'Username sudah digunakan.' };
+    if (profileError) {
+      logSupabaseError('signUpMemberWithSupabase.profiles', profileError);
+      if (profileError.message.toLowerCase().includes('username')) {
+        return { error: 'Username sudah digunakan.' };
+      }
     }
 
     const profile = await fetchUserProfile(data.user.id, cleanEmail);
@@ -325,7 +445,12 @@ export async function upgradeAccountToAdminWithRpc(
     secret_code: trimmed,
   });
 
-  if (error || data !== true) {
+  if (error) {
+    logSupabaseError('upgradeAccountToAdminWithRpc', error);
+    return { success: false, error: ADMIN_CODE_ERROR_MESSAGE };
+  }
+
+  if (data !== true) {
     return { success: false, error: ADMIN_CODE_ERROR_MESSAGE };
   }
 
@@ -341,46 +466,65 @@ export async function signOutFromSupabase(): Promise<void> {
 export async function fetchAllOnlineNovels(): Promise<{ novels: Novel[]; error?: string }> {
   if (!supabase) return { novels: [] };
 
-  const [novelsRes, chaptersRes] = await Promise.all([
+  let [novelsRes, chaptersRes] = await Promise.all([
     supabase.from('novels').select('*').order('created_at', { ascending: false }),
     supabase.from('chapters').select('*').order('chapter_number', { ascending: true }),
   ]);
 
+  if (novelsRes.error?.code === '42703') {
+    novelsRes = await supabase.from('novels').select('*');
+  }
+  if (chaptersRes.error?.code === '42703') {
+    chaptersRes = await supabase.from('chapters').select('*');
+  }
+
   if (novelsRes.error) {
-    return { novels: [], error: 'Gagal memuat katalog novel dari Supabase.' };
+    return {
+      novels: [],
+      error: formatSupabaseError(
+        'fetchAllOnlineNovels.novels',
+        'Gagal memuat katalog novel dari Supabase',
+        novelsRes.error,
+        true
+      ),
+    };
+  }
+
+  if (chaptersRes.error) {
+    logSupabaseReadWarn('fetchAllOnlineNovels.chapters', chaptersRes.error);
   }
 
   const chaptersByNovel = new Map<string, Chapter[]>();
   if (!chaptersRes.error && Array.isArray(chaptersRes.data)) {
-    (chaptersRes.data as ChapterRow[]).forEach((row) => {
+    (chaptersRes.data as Partial<ChapterRow>[]).forEach((row) => {
+      if (!row.novel_id) return;
       const existing = chaptersByNovel.get(row.novel_id) ?? [];
       existing.push(mapChapterRow(row));
       chaptersByNovel.set(row.novel_id, existing);
     });
+    chaptersByNovel.forEach((list) => list.sort((a, b) => a.chapterNumber - b.chapterNumber));
   }
 
-  const novels = ((novelsRes.data ?? []) as NovelRow[]).map((row) =>
-    mapNovelRow(row, chaptersByNovel.get(row.id) ?? [])
-  );
+  const novels = ((novelsRes.data ?? []) as Partial<NovelRow>[])
+    .filter((row) => Boolean(row.id))
+    .map((row) => mapNovelRow(row, chaptersByNovel.get(String(row.id)) ?? []));
 
   return { novels };
 }
 
-export async function upsertNovelOnline(novel: Novel): Promise<{ error?: string }> {
-  if (!supabase) return { error: SUPABASE_NOT_CONFIGURED_MESSAGE };
-
+function buildNovelDbPayload(novel: Novel, authorId: string) {
   const safeLabel: WorkLabel = novel.label === 'Originals' ? 'Originals' : 'Karya Komunitas';
-
-  const { error } = await supabase.from('novels').upsert({
+  const cleanGenre = normalizeGenre(novel.genre);
+  return {
     id: novel.id,
     title: novel.title.trim(),
     author: novel.author.trim(),
-    author_id: novel.authorId ?? null,
+    author_id: authorId,
     author_username: novel.authorUsername ?? null,
     synopsis: novel.synopsis.trim(),
     cover_image: novel.coverImage ?? '',
-    genre: normalizeGenre(novel.genre),
-    genres: [normalizeGenre(novel.genre)],
+    genre: cleanGenre,
+    genres: [cleanGenre],
     label: safeLabel,
     release_day: novel.releaseDay,
     status: novel.status,
@@ -389,10 +533,88 @@ export async function upsertNovelOnline(novel: Novel): Promise<{ error?: string 
     rating: novel.rating,
     featured_in_hero: Boolean(novel.featuredInHero),
     editor_pick: Boolean(novel.editorPick),
-  });
+  };
+}
+
+export async function insertNovelOnline(
+  novel: Novel
+): Promise<{ novel?: Novel; error?: string }> {
+  if (!supabase) return { error: SUPABASE_NOT_CONFIGURED_MESSAGE };
+
+  const session = await getActiveAuthUserId();
+  if (!session.userId) {
+    return { error: session.error };
+  }
+
+  const effectiveAuthorId = novel.authorId || session.userId;
+  const payload = buildNovelDbPayload(novel, effectiveAuthorId);
+  const { error } = await supabase.from('novels').insert(payload);
+
+  if (error?.code === '23505') {
+    const uniqueNovel: Novel = {
+      ...novel,
+      id: `${novel.id}-${Math.random().toString(36).slice(2, 6)}`,
+      authorId: effectiveAuthorId,
+    };
+    const retryPayload = buildNovelDbPayload(uniqueNovel, effectiveAuthorId);
+    const retryRes = await supabase.from('novels').insert(retryPayload);
+    if (retryRes.error) {
+      return {
+        error: formatSupabaseError(
+          'insertNovelOnline.retry',
+          'Gagal menyimpan novel ke server',
+          retryRes.error
+        ),
+      };
+    }
+    return { novel: uniqueNovel };
+  }
+
+  if (error?.code === '22P02' && typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
+    const uuidNovel: Novel = {
+      ...novel,
+      id: crypto.randomUUID(),
+      authorId: effectiveAuthorId,
+    };
+    const retryRes = await supabase
+      .from('novels')
+      .insert(buildNovelDbPayload(uuidNovel, effectiveAuthorId));
+    if (retryRes.error) {
+      return {
+        error: formatSupabaseError(
+          'insertNovelOnline.uuidFallback',
+          'Gagal menyimpan novel ke server',
+          retryRes.error
+        ),
+      };
+    }
+    return { novel: uuidNovel };
+  }
 
   if (error) {
-    return { error: 'Gagal menyimpan novel ke server. Pastikan hak akses akun sesuai.' };
+    return {
+      error: formatSupabaseError('insertNovelOnline', 'Gagal menyimpan novel ke server', error),
+    };
+  }
+
+  return { novel: { ...novel, authorId: effectiveAuthorId } };
+}
+
+export async function upsertNovelOnline(novel: Novel): Promise<{ error?: string }> {
+  if (!supabase) return { error: SUPABASE_NOT_CONFIGURED_MESSAGE };
+
+  const session = await getActiveAuthUserId();
+  if (!session.userId) {
+    return { error: session.error };
+  }
+
+  const payload = buildNovelDbPayload(novel, novel.authorId || session.userId);
+  const { error } = await supabase.from('novels').upsert(payload, { onConflict: 'id' });
+
+  if (error) {
+    return {
+      error: formatSupabaseError('upsertNovelOnline', 'Gagal menyimpan novel ke server', error),
+    };
   }
   return {};
 }
@@ -421,7 +643,9 @@ export async function updateNovelOnline(
 
   const { error } = await supabase.from('novels').update(dbPatch).eq('id', novelId);
   if (error) {
-    return { error: 'Gagal memperbarui informasi novel.' };
+    return {
+      error: formatSupabaseError('updateNovelOnline', 'Gagal memperbarui informasi novel', error),
+    };
   }
   return {};
 }
@@ -430,7 +654,9 @@ export async function deleteNovelOnline(novelId: string): Promise<{ error?: stri
   if (!supabase) return { error: SUPABASE_NOT_CONFIGURED_MESSAGE };
   const { error } = await supabase.from('novels').delete().eq('id', novelId);
   if (error) {
-    return { error: 'Gagal menghapus novel.' };
+    return {
+      error: formatSupabaseError('deleteNovelOnline', 'Gagal menghapus novel', error),
+    };
   }
   return {};
 }
@@ -442,7 +668,12 @@ export async function insertChapterOnline(
 ): Promise<{ error?: string }> {
   if (!supabase) return { error: SUPABASE_NOT_CONFIGURED_MESSAGE };
 
-  const { error } = await supabase.from('chapters').insert({
+  const session = await getActiveAuthUserId();
+  if (!session.userId) {
+    return { error: session.error };
+  }
+
+  const chapterPayload = {
     id: chapter.id,
     novel_id: novelId,
     chapter_number: chapter.chapterNumber,
@@ -451,11 +682,32 @@ export async function insertChapterOnline(
     status: chapter.isDraft ? 'draft' : 'published',
     release_date: chapter.releaseDate,
     likes_count: chapter.likes,
-    author_id: authorId ?? null,
-  });
+    author_id: authorId || session.userId,
+  };
+
+  const { error } = await supabase.from('chapters').insert(chapterPayload);
+
+  if (error?.code === '22P02' && typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
+    const retryRes = await supabase.from('chapters').insert({
+      ...chapterPayload,
+      id: crypto.randomUUID(),
+    });
+    if (retryRes.error) {
+      return {
+        error: formatSupabaseError(
+          'insertChapterOnline.uuidFallback',
+          'Gagal menyimpan bab ke server',
+          retryRes.error
+        ),
+      };
+    }
+    return {};
+  }
 
   if (error) {
-    return { error: 'Gagal menyimpan bab ke server.' };
+    return {
+      error: formatSupabaseError('insertChapterOnline', 'Gagal menyimpan bab ke server', error),
+    };
   }
   return {};
 }
@@ -471,7 +723,9 @@ export async function updateChapterStatusOnline(
     .eq('id', chapterId);
 
   if (error) {
-    return { error: 'Gagal mengubah status bab.' };
+    return {
+      error: formatSupabaseError('updateChapterStatusOnline', 'Gagal mengubah status bab', error),
+    };
   }
   return {};
 }
@@ -480,7 +734,9 @@ export async function deleteChapterOnline(chapterId: string): Promise<{ error?: 
   if (!supabase) return { error: SUPABASE_NOT_CONFIGURED_MESSAGE };
   const { error } = await supabase.from('chapters').delete().eq('id', chapterId);
   if (error) {
-    return { error: 'Gagal menghapus bab.' };
+    return {
+      error: formatSupabaseError('deleteChapterOnline', 'Gagal menghapus bab', error),
+    };
   }
   return {};
 }
@@ -490,29 +746,40 @@ export async function fetchReadingHistoryOnline(
   userId: string
 ): Promise<OnlineReadingHistoryItem[]> {
   if (!supabase) return [];
-  const { data, error } = await supabase
+  let res = await supabase
     .from('reading_history')
-    .select('novel_id, chapter_id, chapter_number, chapter_title, updated_at')
+    .select('*')
     .eq('user_id', userId)
     .order('updated_at', { ascending: false })
     .limit(30);
 
-  if (error || !data) return [];
-  return (data as ReadingHistoryRow[]).map((row) => ({
-    novelId: row.novel_id,
-    chapterId: row.chapter_id,
-    chapterNumber: row.chapter_number,
-    chapterTitle: row.chapter_title,
-    updatedAt: Date.parse(row.updated_at) || Date.now(),
-  }));
+  if (res.error?.code === '42703') {
+    res = await supabase.from('reading_history').select('*').eq('user_id', userId).limit(30);
+  }
+
+  if (res.error) {
+    logSupabaseReadWarn('fetchReadingHistoryOnline', res.error);
+    return [];
+  }
+  if (!res.data) return [];
+
+  return (res.data as Partial<ReadingHistoryRow>[])
+    .filter((row) => Boolean(row.novel_id))
+    .map((row) => ({
+      novelId: String(row.novel_id ?? ''),
+      chapterId: String(row.chapter_id ?? ''),
+      chapterNumber: Number(row.chapter_number ?? 1),
+      chapterTitle: String(row.chapter_title ?? 'Bab 1'),
+      updatedAt: row.updated_at ? Date.parse(row.updated_at) || Date.now() : Date.now(),
+    }));
 }
 
 export async function upsertReadingHistoryOnline(
   userId: string,
   item: Omit<OnlineReadingHistoryItem, 'updatedAt'>
-): Promise<void> {
-  if (!supabase) return;
-  await supabase.from('reading_history').upsert(
+): Promise<{ error?: string }> {
+  if (!supabase) return { error: SUPABASE_NOT_CONFIGURED_MESSAGE };
+  const { error } = await supabase.from('reading_history').upsert(
     {
       user_id: userId,
       novel_id: item.novelId,
@@ -523,6 +790,17 @@ export async function upsertReadingHistoryOnline(
     },
     { onConflict: 'user_id,novel_id' }
   );
+
+  if (error) {
+    return {
+      error: formatSupabaseError(
+        'upsertReadingHistoryOnline',
+        'Gagal menyimpan riwayat baca',
+        error
+      ),
+    };
+  }
+  return {};
 }
 
 /* ---------------- Likes (Novels & Chapters) ---------------- */
@@ -530,29 +808,45 @@ export async function getLikeStatusAndCountOnline(
   targetType: 'novel' | 'chapter',
   targetId: string,
   userId?: string | null
-): Promise<{ liked: boolean; count: number }> {
+): Promise<{ liked: boolean; count: number; error?: string }> {
   if (!supabase) return { liked: false, count: 0 };
 
   const [countRes, userLikeRes] = await Promise.all([
     supabase
       .from('likes')
-      .select('id', { count: 'exact', head: true })
+      .select('user_id', { count: 'exact' })
       .eq('target_type', targetType)
-      .eq('target_id', targetId),
+      .eq('target_id', targetId)
+      .limit(0),
     userId
       ? supabase
           .from('likes')
-          .select('id')
+          .select('user_id')
           .eq('target_type', targetType)
           .eq('target_id', targetId)
           .eq('user_id', userId)
           .maybeSingle()
-      : Promise.resolve({ data: null }),
+      : Promise.resolve({ data: null, error: null }),
   ]);
+
+  if (countRes.error) {
+    logSupabaseReadWarn('getLikeStatusAndCountOnline.count', countRes.error);
+  }
+  if (userLikeRes.error) {
+    logSupabaseReadWarn('getLikeStatusAndCountOnline.user', userLikeRes.error);
+  }
 
   return {
     liked: Boolean(userLikeRes.data),
     count: countRes.count ?? 0,
+    error: countRes.error
+      ? formatSupabaseError(
+          'getLikeStatusAndCountOnline',
+          'Gagal memuat data suka',
+          countRes.error,
+          true
+        )
+      : undefined,
   };
 }
 
@@ -563,53 +857,95 @@ export async function toggleLikeOnline(
 ): Promise<{ liked: boolean; count: number; error?: string }> {
   if (!supabase) return { liked: false, count: 0, error: SUPABASE_NOT_CONFIGURED_MESSAGE };
 
-  const { data: existing } = await supabase
+  const { data: existing, error: lookupError } = await supabase
     .from('likes')
-    .select('id')
+    .select('user_id')
     .eq('target_type', targetType)
     .eq('target_id', targetId)
     .eq('user_id', userId)
     .maybeSingle();
 
+  if (lookupError) {
+    return {
+      liked: false,
+      count: 0,
+      error: formatSupabaseError('toggleLikeOnline.lookup', 'Gagal memeriksa status suka', lookupError),
+    };
+  }
+
   if (existing) {
-    await supabase.from('likes').delete().eq('id', existing.id);
+    const { error: deleteError } = await supabase
+      .from('likes')
+      .delete()
+      .eq('user_id', userId)
+      .eq('target_type', targetType)
+      .eq('target_id', targetId);
+    if (deleteError) {
+      return {
+        liked: true,
+        count: 0,
+        error: formatSupabaseError('toggleLikeOnline.delete', 'Gagal membatalkan suka', deleteError),
+      };
+    }
   } else {
-    await supabase.from('likes').insert({
+    const { error: insertError } = await supabase.from('likes').insert({
       user_id: userId,
       target_type: targetType,
       target_id: targetId,
     });
+    if (insertError) {
+      return {
+        liked: false,
+        count: 0,
+        error: formatSupabaseError('toggleLikeOnline.insert', 'Gagal menyukai karya', insertError),
+      };
+    }
   }
 
-  const next = await getLikeStatusAndCountOnline(targetType, targetId, userId);
-  return next;
+  return getLikeStatusAndCountOnline(targetType, targetId, userId);
 }
 
 /* ---------------- Follows ---------------- */
 export async function getFollowStatusAndCountOnline(
   authorKey: string,
   userId?: string | null
-): Promise<{ following: boolean; count: number }> {
+): Promise<{ following: boolean; count: number; error?: string }> {
   if (!supabase) return { following: false, count: 0 };
 
   const [countRes, userFollowRes] = await Promise.all([
     supabase
       .from('follows')
-      .select('id', { count: 'exact', head: true })
-      .eq('author_key', authorKey),
+      .select('follower_id', { count: 'exact' })
+      .eq('author_key', authorKey)
+      .limit(0),
     userId
       ? supabase
           .from('follows')
-          .select('id')
+          .select('follower_id')
           .eq('author_key', authorKey)
           .eq('follower_id', userId)
           .maybeSingle()
-      : Promise.resolve({ data: null }),
+      : Promise.resolve({ data: null, error: null }),
   ]);
+
+  if (countRes.error) {
+    logSupabaseReadWarn('getFollowStatusAndCountOnline.count', countRes.error);
+  }
+  if (userFollowRes.error) {
+    logSupabaseReadWarn('getFollowStatusAndCountOnline.user', userFollowRes.error);
+  }
 
   return {
     following: Boolean(userFollowRes.data),
     count: countRes.count ?? 0,
+    error: countRes.error
+      ? formatSupabaseError(
+          'getFollowStatusAndCountOnline',
+          'Gagal memuat pengikut',
+          countRes.error,
+          true
+        )
+      : undefined,
   };
 }
 
@@ -619,20 +955,54 @@ export async function toggleFollowOnline(
 ): Promise<{ following: boolean; count: number; error?: string }> {
   if (!supabase) return { following: false, count: 0, error: SUPABASE_NOT_CONFIGURED_MESSAGE };
 
-  const { data: existing } = await supabase
+  const { data: existing, error: lookupError } = await supabase
     .from('follows')
-    .select('id')
+    .select('follower_id')
     .eq('author_key', authorKey)
     .eq('follower_id', userId)
     .maybeSingle();
 
+  if (lookupError) {
+    return {
+      following: false,
+      count: 0,
+      error: formatSupabaseError(
+        'toggleFollowOnline.lookup',
+        'Gagal memeriksa status ikuti penulis',
+        lookupError
+      ),
+    };
+  }
+
   if (existing) {
-    await supabase.from('follows').delete().eq('id', existing.id);
+    const { error: deleteError } = await supabase
+      .from('follows')
+      .delete()
+      .eq('follower_id', userId)
+      .eq('author_key', authorKey);
+    if (deleteError) {
+      return {
+        following: true,
+        count: 0,
+        error: formatSupabaseError(
+          'toggleFollowOnline.delete',
+          'Gagal berhenti mengikuti penulis',
+          deleteError
+        ),
+      };
+    }
   } else {
-    await supabase.from('follows').insert({
+    const { error: insertError } = await supabase.from('follows').insert({
       follower_id: userId,
       author_key: authorKey,
     });
+    if (insertError) {
+      return {
+        following: false,
+        count: 0,
+        error: formatSupabaseError('toggleFollowOnline.insert', 'Gagal mengikuti penulis', insertError),
+      };
+    }
   }
 
   return getFollowStatusAndCountOnline(authorKey, userId);
@@ -643,10 +1013,16 @@ export async function getAuthorTotalFollowersOnline(user: SafeUser): Promise<num
   const keys = Array.from(new Set([user.username, user.fullName].filter(Boolean)));
   if (keys.length === 0) return 0;
 
-  const { count } = await supabase
+  const { count, error } = await supabase
     .from('follows')
-    .select('id', { count: 'exact', head: true })
-    .in('author_key', keys);
+    .select('follower_id', { count: 'exact' })
+    .in('author_key', keys)
+    .limit(0);
+
+  if (error) {
+    logSupabaseReadWarn('getAuthorTotalFollowersOnline', error);
+    return 0;
+  }
 
   return count ?? 0;
 }
@@ -656,24 +1032,35 @@ export async function fetchChapterCommentsOnline(
   chapterId: string
 ): Promise<OnlineChapterComment[]> {
   if (!supabase) return [];
-  const { data, error } = await supabase
+  let res = await supabase
     .from('comments')
-    .select('id, novel_id, chapter_id, user_id, author_name, author_username, author_role, content, created_at')
+    .select('*')
     .eq('chapter_id', chapterId)
     .order('created_at', { ascending: false });
 
-  if (error || !data) return [];
-  return (data as CommentRow[]).map((row) => ({
-    id: row.id,
-    novelId: row.novel_id,
-    chapterId: row.chapter_id,
-    userId: row.user_id,
-    authorName: row.author_name,
-    authorUsername: row.author_username,
-    authorRole: row.author_role === 'admin' ? 'admin' : 'member',
-    text: row.content,
-    createdAt: Date.parse(row.created_at) || Date.now(),
-  }));
+  if (res.error?.code === '42703') {
+    res = await supabase.from('comments').select('*').eq('chapter_id', chapterId);
+  }
+
+  if (res.error) {
+    logSupabaseReadWarn('fetchChapterCommentsOnline', res.error);
+    return [];
+  }
+  if (!res.data) return [];
+
+  return (res.data as (Partial<CommentRow> & { text?: string })[])
+    .filter((row) => Boolean(row.id))
+    .map((row) => ({
+      id: String(row.id ?? ''),
+      novelId: String(row.novel_id ?? ''),
+      chapterId: String(row.chapter_id ?? chapterId),
+      userId: String(row.user_id ?? ''),
+      authorName: String(row.author_name ?? 'Pembaca Limena'),
+      authorUsername: String(row.author_username ?? ''),
+      authorRole: row.author_role === 'admin' ? 'admin' : 'member',
+      text: String(row.content ?? row.text ?? ''),
+      createdAt: row.created_at ? Date.parse(row.created_at) || Date.now() : Date.now(),
+    }));
 }
 
 export async function addChapterCommentOnline(params: {
@@ -700,25 +1087,27 @@ export async function addChapterCommentOnline(params: {
       author_role: params.user.role,
       content: cleanText,
     })
-    .select('id, novel_id, chapter_id, user_id, author_name, author_username, author_role, content, created_at')
+    .select('*')
     .single();
 
   if (error || !data) {
-    return { error: 'Gagal mengirim komentar.' };
+    return {
+      error: formatSupabaseError('addChapterCommentOnline', 'Gagal mengirim komentar', error),
+    };
   }
 
-  const row = data as CommentRow;
+  const row = data as Partial<CommentRow>;
   return {
     comment: {
-      id: row.id,
-      novelId: row.novel_id,
-      chapterId: row.chapter_id,
-      userId: row.user_id,
-      authorName: row.author_name,
-      authorUsername: row.author_username,
+      id: String(row.id ?? ''),
+      novelId: String(row.novel_id ?? params.novelId),
+      chapterId: String(row.chapter_id ?? params.chapterId),
+      userId: String(row.user_id ?? params.user.id),
+      authorName: String(row.author_name ?? params.user.fullName),
+      authorUsername: String(row.author_username ?? params.user.username),
       authorRole: row.author_role === 'admin' ? 'admin' : 'member',
-      text: row.content,
-      createdAt: Date.parse(row.created_at) || Date.now(),
+      text: String(row.content ?? cleanText),
+      createdAt: row.created_at ? Date.parse(row.created_at) || Date.now() : Date.now(),
     },
   };
 }
@@ -740,6 +1129,10 @@ export async function saveSubmissionOnline(
     contact: input.contact.trim(),
   });
 
-  if (error) return { error: 'Gagal menyimpan pengajuan naskah.' };
+  if (error) {
+    return {
+      error: formatSupabaseError('saveSubmissionOnline', 'Gagal menyimpan pengajuan naskah', error),
+    };
+  }
   return {};
 }

@@ -33,18 +33,18 @@ export const SearchView: React.FC<SearchViewProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex flex-col bg-[#141414]/97 backdrop-blur-md p-4 sm:p-6"
+      className="fixed inset-0 z-50 flex flex-col w-full max-w-full overflow-x-clip bg-[#141414]/97 backdrop-blur-md p-4 sm:p-6"
       role="dialog"
       aria-modal="true"
       aria-label="Cari novel di Limenatoon"
     >
       {/* Top Search Bar */}
-      <div className="mx-auto w-full max-w-3xl flex items-center gap-3">
-        <div className="relative flex-1">
+      <div className="mx-auto w-full max-w-3xl flex items-center gap-2.5 sm:gap-3">
+        <div className="relative flex-1 min-w-0">
           <label htmlFor="limena-search-input" className="sr-only">
             Cari judul novel, penulis, atau genre
           </label>
-          <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-[#D49FA8]" />
+          <Search className="absolute left-3.5 sm:left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-[#D49FA8]" />
           <input
             id="limena-search-input"
             type="search"
@@ -52,14 +52,14 @@ export const SearchView: React.FC<SearchViewProps> = ({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Cari judul, penulis, atau genre..."
-            className="w-full rounded-2xl bg-[#1F1F1F] border border-[#2A2A2A] pl-12 pr-4 py-3.5 text-sm text-[#F7F5F0] placeholder-zinc-500 focus:outline-none focus:border-[#6B1D2A] shadow-xl"
+            className="w-full min-w-0 rounded-2xl bg-[#1F1F1F] border border-[#2A2A2A] pl-11 sm:pl-12 pr-3 sm:pr-4 py-3.5 text-sm text-[#F7F5F0] placeholder-zinc-500 focus:outline-none focus:border-[#6B1D2A] shadow-xl"
           />
         </div>
         <button
           type="button"
           onClick={onClose}
           aria-label="Tutup pencarian"
-          className="flex h-12 items-center gap-1.5 rounded-2xl bg-[#1F1F1F] border border-[#2A2A2A] px-4 sm:px-5 text-sm font-semibold text-zinc-300 hover:text-[#F7F5F0] hover:bg-[#2A2A2A] transition-colors cursor-pointer shrink-0"
+          className="flex h-12 items-center gap-1.5 rounded-2xl bg-[#1F1F1F] border border-[#2A2A2A] px-3.5 sm:px-5 text-sm font-semibold text-zinc-300 hover:text-[#F7F5F0] hover:bg-[#2A2A2A] transition-colors cursor-pointer shrink-0"
         >
           <X className="w-4 h-4" />
           <span className="hidden sm:inline">Tutup</span>

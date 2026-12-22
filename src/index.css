@@ -28,6 +28,8 @@ html {
   background-color: var(--limena-obsidian);
   color: var(--limena-ivory);
   scroll-behavior: smooth;
+  overflow-x: clip;
+  max-width: 100%;
 }
 
 body {
@@ -35,6 +37,8 @@ body {
   background-color: var(--limena-obsidian);
   color: var(--limena-ivory);
   -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+  max-width: 100%;
 }
 
 .font-editorial {

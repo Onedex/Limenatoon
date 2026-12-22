@@ -58,12 +58,13 @@ export const PWAInstallButton: React.FC = () => {
   if (deferredPrompt) {
     return (
       <button
+        type="button"
         onClick={install}
-        className="flex items-center gap-1.5 rounded-full bg-[#6B1D2A] px-3.5 py-1.5 text-xs font-semibold text-[#F7F5F0] shadow-sm hover:bg-[#521520] transition-colors"
-        title="Install Aplikasi Limenatoon"
+        className="inline-flex items-center gap-1.5 rounded-xl border border-[#2A2A2A] bg-[#1F1F1F] px-3 py-1.5 text-[11px] font-medium text-zinc-300 hover:border-[#6B1D2A] hover:text-[#F7F5F0] transition-colors cursor-pointer"
+        title="Pasang Aplikasi Limenatoon"
       >
-        <Download className="w-3.5 h-3.5" />
-        <span>Install App</span>
+        <Download className="w-3.5 h-3.5 text-[#D49FA8]" />
+        <span>Pasang Aplikasi</span>
       </button>
     );
   }
@@ -72,11 +73,12 @@ export const PWAInstallButton: React.FC = () => {
     return (
       <>
         <button
+          type="button"
           onClick={() => setShowIOSGuide(true)}
-          className="flex items-center gap-1.5 rounded-full border border-[#2A2A2A] bg-[#1F1F1F] px-3 py-1.5 text-xs font-semibold text-[#F7F5F0] hover:bg-[#2A2A2A] transition-colors"
+          className="inline-flex items-center gap-1.5 rounded-xl border border-[#2A2A2A] bg-[#1F1F1F] px-3 py-1.5 text-[11px] font-medium text-zinc-300 hover:border-[#6B1D2A] hover:text-[#F7F5F0] transition-colors cursor-pointer"
         >
-          <Share2 className="w-3.5 h-3.5 text-[#6B1D2A]" />
-          <span>Install iOS</span>
+          <Share2 className="w-3.5 h-3.5 text-[#D49FA8]" />
+          <span>Pasang di iOS</span>
         </button>
 
         {showIOSGuide && (
