@@ -6,6 +6,9 @@ import {
   validateLoginForm,
   validateRegistration,
   mapProfileToSafeUser,
+  normalizeSaweriaUrl,
+  validateSaweriaUrl,
+  getSafeSaweriaHref,
 } from './auth';
 import { filterVisibleChapters } from '../services/supabaseDb';
 import type { Chapter } from '../data/novels';
@@ -128,4 +131,47 @@ test('filterVisibleChapters hides draft chapters from guests and other members b
     ).map((c) => c.id),
     ['c1', 'c2']
   );
+});
+
+test('validateSaweriaUrl and getSafeSaweriaHref enforce saweria.co domain while allowing empty', () => {
+  assert.equal(validateSaweriaUrl(''), undefined);
+  assert.equal(validateSaweriaUrl('   '), undefined);
+  assert.equal(normalizeSaweriaUrl('   '), null);
+  assert.equal(getSafeSaweriaHref(null), null);
+  assert.equal(getSafeSaweriaHref(''), null);
+
+  assert.equal(validateSaweriaUrl('https://saweria.co/penulislimena'), undefined);
+  assert.equal(validateSaweriaUrl('http://saweria.co/penulislimena'), undefined);
+  assert.equal(
+    getSafeSaweriaHref('  HTTPS://Saweria.co/PenulisLimena  '),
+    'https://saweria.co/PenulisLimena'
+  );
+
+  assert.ok(validateSaweriaUrl('https://saweria.co/'));
+  assert.ok(validateSaweriaUrl('https://trakteer.id/penulis'));
+  assert.ok(validateSaweriaUrl('https://saweria.co.evil.com/penulis'));
+  assert.ok(validateSaweriaUrl('javascript:alert(1)'));
+  assert.equal(getSafeSaweriaHref('https://evil.example/hack'), null);
+});
+
+test('mapProfileToSafeUser carries trimmed saweriaUrl or null cleanly', () => {
+  const withSaweria = mapProfileToSafeUser({
+    id: 'u-3',
+    email: 'penulis@limena.id',
+    fullName: 'Raka',
+    username: 'raka',
+    role: 'member',
+    saweriaUrl: ' https://saweria.co/raka ',
+  });
+  assert.equal(withSaweria.saweriaUrl, 'https://saweria.co/raka');
+
+  const withoutSaweria = mapProfileToSafeUser({
+    id: 'u-4',
+    email: 'kosong@limena.id',
+    fullName: 'Sari',
+    username: 'sari',
+    role: 'member',
+    saweriaUrl: null,
+  });
+  assert.equal(withoutSaweria.saweriaUrl, null);
 });

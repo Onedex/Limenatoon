@@ -1,16 +1,19 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Novel, LIMENA_WEBSITE_URL } from '../data/novels';
 import {
   getBookmarks,
   getStorySubmissions,
 } from '../utils/storage';
-import type { OnlineReadingHistoryItem } from '../services/supabaseDb';
+import {
+  updateUserSaweriaUrlOnline,
+  type OnlineReadingHistoryItem,
+} from '../services/supabaseDb';
 import {
   countNovelWords,
   calculatePublishProgress,
   exportNovelToTxt,
 } from '../utils/writer';
-import type { SafeUser } from '../utils/auth';
+import { validateSaweriaUrl, type SafeUser } from '../utils/auth';
 import { NovelCard } from './NovelCard';
 import {
   Bookmark,
@@ -40,6 +43,7 @@ interface LibraryViewProps {
   onOpenAuth: () => void;
   onOpenAdminPortal: () => void;
   onLogout: () => void;
+  onUserUpdated?: (user: SafeUser) => void;
   onSelectNovel: (novel: Novel) => void;
   onSelectChapterByHistory: (novel: Novel, chapterId: string) => void;
   onOpenWriter: (novelId?: string, tab?: 'create' | 'chapter') => void;
@@ -55,12 +59,55 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   onOpenAuth,
   onOpenAdminPortal,
   onLogout,
+  onUserUpdated,
   onSelectNovel,
   onSelectChapterByHistory,
   onOpenWriter,
   onOpenSubmit,
 }) => {
   const [subTab, setSubTab] = useState<'history' | 'myworks'>('history');
+  const [saweriaInput, setSaweriaInput] = useState(currentUser?.saweriaUrl ?? '');
+  const [saweriaSaving, setSaweriaSaving] = useState(false);
+  const [saweriaError, setSaweriaError] = useState<string | null>(null);
+  const [saweriaSaved, setSaweriaSaved] = useState(false);
+
+  useEffect(() => {
+    setSaweriaInput(currentUser?.saweriaUrl ?? '');
+    setSaweriaError(null);
+    setSaweriaSaved(false);
+  }, [currentUser?.id, currentUser?.saweriaUrl]);
+
+  const handleSaveSaweria = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentUser) return;
+
+    const validationError = validateSaweriaUrl(saweriaInput);
+    if (validationError) {
+      setSaweriaError(validationError);
+      setSaweriaSaved(false);
+      return;
+    }
+
+    setSaweriaSaving(true);
+    setSaweriaError(null);
+    setSaweriaSaved(false);
+
+    const res = await updateUserSaweriaUrlOnline(saweriaInput);
+    setSaweriaSaving(false);
+
+    if (res.error) {
+      setSaweriaError(res.error);
+      return;
+    }
+
+    const updatedUrl = res.saweriaUrl ?? null;
+    setSaweriaInput(updatedUrl ?? '');
+    setSaweriaSaved(true);
+    onUserUpdated?.({
+      ...currentUser,
+      saweriaUrl: updatedUrl,
+    });
+  };
 
   const bookmarkedIds = getBookmarks();
   const historyItems: OnlineReadingHistoryItem[] = readingHistory;
@@ -151,6 +198,52 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               <p className="text-[11px] text-zinc-400 mt-0.5">Total Pengikut</p>
             </div>
           </div>
+
+          <form
+            onSubmit={handleSaveSaweria}
+            className="mt-4 pt-4 border-t border-[#2A2A2A] space-y-2"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor="saweria-url-input"
+                className="text-xs font-semibold text-[#F7F5F0]"
+              >
+                Link Saweria{' '}
+                <span className="font-normal text-zinc-400">(opsional)</span>
+              </label>
+              {saweriaSaved && (
+                <span className="text-[11px] font-medium text-emerald-300">
+                  Tersimpan
+                </span>
+              )}
+            </div>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                id="saweria-url-input"
+                type="url"
+                value={saweriaInput}
+                onChange={(e) => {
+                  setSaweriaInput(e.target.value);
+                  if (saweriaError) setSaweriaError(null);
+                  if (saweriaSaved) setSaweriaSaved(false);
+                }}
+                placeholder="https://saweria.co/username"
+                className="flex-1 rounded-xl border border-[#2A2A2A] bg-[#141414] px-3.5 py-2 text-xs text-[#F7F5F0] placeholder-zinc-500 focus:border-[#6B1D2A] focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={saweriaSaving}
+                className="inline-flex items-center justify-center rounded-xl bg-[#6B1D2A] px-4 py-2 text-xs font-semibold text-[#F7F5F0] hover:bg-[#4A121C] disabled:opacity-60 transition-colors shrink-0 cursor-pointer"
+              >
+                {saweriaSaving ? 'Menyimpan...' : 'Simpan'}
+              </button>
+            </div>
+            {saweriaError && (
+              <p role="alert" className="text-[11px] text-red-300">
+                {saweriaError}
+              </p>
+            )}
+          </form>
         </section>
       ) : (
         <section

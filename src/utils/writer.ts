@@ -22,6 +22,77 @@ export interface NewChapterInput {
 
 export const PUBLISH_READY_WORD_TARGET = 20000;
 
+export const DAY_LABELS_ID: Record<ReleaseDay, string> = {
+  Sen: 'Senin',
+  Sel: 'Selasa',
+  Rab: 'Rabu',
+  Kam: 'Kamis',
+  Jum: 'Jumat',
+  Sab: 'Sabtu',
+  Min: 'Minggu',
+  Tamat: 'Tamat',
+};
+
+const RELEASE_DAY_ALIASES: Record<string, ReleaseDay> = {
+  sen: 'Sen',
+  senin: 'Sen',
+  mon: 'Sen',
+  monday: 'Sen',
+  sel: 'Sel',
+  selasa: 'Sel',
+  tue: 'Sel',
+  tuesday: 'Sel',
+  rab: 'Rab',
+  rabu: 'Rab',
+  wed: 'Rab',
+  wednesday: 'Rab',
+  kam: 'Kam',
+  kamis: 'Kam',
+  thu: 'Kam',
+  thursday: 'Kam',
+  jum: 'Jum',
+  jumat: 'Jum',
+  "jum'at": 'Jum',
+  fri: 'Jum',
+  friday: 'Jum',
+  sab: 'Sab',
+  sabtu: 'Sab',
+  sat: 'Sab',
+  saturday: 'Sab',
+  min: 'Min',
+  minggu: 'Min',
+  ahad: 'Min',
+  sun: 'Min',
+  sunday: 'Min',
+  tamat: 'Tamat',
+  selesai: 'Tamat',
+  completed: 'Tamat',
+  end: 'Tamat',
+};
+
+export function isValidReleaseDay(raw: string): boolean {
+  const key = raw.trim().toLowerCase();
+  return key in RELEASE_DAY_ALIASES;
+}
+
+export function normalizeReleaseDay(raw: string): ReleaseDay {
+  const key = raw.trim().toLowerCase();
+  return RELEASE_DAY_ALIASES[key] ?? 'Sen';
+}
+
+export function toDbReleaseDayCandidates(raw: string): string[] {
+  const canonical = normalizeReleaseDay(raw);
+  const fullIndo = DAY_LABELS_ID[canonical];
+  return Array.from(
+    new Set([
+      canonical,
+      fullIndo,
+      canonical.toLowerCase(),
+      fullIndo.toLowerCase(),
+    ])
+  );
+}
+
 export function slugifyNovelId(title: string, existingIds: string[] = []): string {
   const base = title
     .toLowerCase()
@@ -54,8 +125,9 @@ export function validateNewNovel(
   if (!input.genre.trim()) {
     errors.genre = 'Pilih genre cerita.';
   }
-  if (!input.releaseDay) {
-    errors.releaseDay = 'Pilih jadwal hari rilis.';
+  if (!input.releaseDay || !isValidReleaseDay(String(input.releaseDay))) {
+    errors.releaseDay =
+      'Jadwal hari rilis tidak valid. Pilih Sen–Min atau Tamat.';
   }
   if (input.synopsis.trim().length < 15) {
     errors.synopsis = 'Sinopsis singkat minimal 15 karakter.';
@@ -151,6 +223,8 @@ export function createCommunityNovel(
   const label: WorkLabel = input.label ?? 'Karya Komunitas';
   const isCommunity = input.isCommunity ?? label === 'Karya Komunitas';
 
+  const normalizedDay = normalizeReleaseDay(String(input.releaseDay));
+
   return {
     id,
     title: input.title.trim(),
@@ -160,8 +234,8 @@ export function createCommunityNovel(
     genre: input.genre,
     genres: [input.genre],
     label,
-    releaseDay: input.releaseDay,
-    status: input.releaseDay === 'Tamat' ? 'TAMAT' : 'UP',
+    releaseDay: normalizedDay,
+    status: normalizedDay === 'Tamat' ? 'TAMAT' : 'UP',
     likes: 0,
     views: 0,
     rating: 5.0,

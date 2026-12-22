@@ -15,7 +15,28 @@ import {
   createCommunityNovel,
   appendChapterToNovel,
   mergeNovels,
+  normalizeReleaseDay,
+  isValidReleaseDay,
+  toDbReleaseDayCandidates,
 } from './writer';
+
+test('normalizeReleaseDay, isValidReleaseDay, and toDbReleaseDayCandidates map Indonesian and short codes accurately', () => {
+  assert.equal(normalizeReleaseDay('Senin'), 'Sen');
+  assert.equal(normalizeReleaseDay('selasa'), 'Sel');
+  assert.equal(normalizeReleaseDay('Rabu'), 'Rab');
+  assert.equal(normalizeReleaseDay('Kamis'), 'Kam');
+  assert.equal(normalizeReleaseDay("Jum'at"), 'Jum');
+  assert.equal(normalizeReleaseDay('Sabtu'), 'Sab');
+  assert.equal(normalizeReleaseDay('Minggu'), 'Min');
+  assert.equal(normalizeReleaseDay('Tamat'), 'Tamat');
+
+  assert.equal(isValidReleaseDay('Sen'), true);
+  assert.equal(isValidReleaseDay('Senin'), true);
+  assert.equal(isValidReleaseDay('Harian'), false);
+
+  assert.deepEqual(toDbReleaseDayCandidates('Sel'), ['Sel', 'Selasa', 'sel', 'selasa']);
+  assert.deepEqual(toDbReleaseDayCandidates('Tamat'), ['Tamat', 'tamat']);
+});
 
 test('slugifyNovelId generates clean unique slugs', () => {
   assert.equal(slugifyNovelId('Senja di Kota Tua!'), 'senja-di-kota-tua');

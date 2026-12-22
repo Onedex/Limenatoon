@@ -47,12 +47,14 @@ create table if not exists public.profiles (
   full_name text not null default '',
   username text unique not null,
   role text not null default 'member' check (role in ('member', 'admin')),
+  saweria_url text,
   created_at timestamptz not null default now()
 );
 
 alter table public.profiles add column if not exists full_name text not null default '';
 alter table public.profiles add column if not exists username text;
 alter table public.profiles add column if not exists role text not null default 'member';
+alter table public.profiles add column if not exists saweria_url text;
 alter table public.profiles add column if not exists created_at timestamptz not null default now();
 
 -- Lengkapi username/profil yang kosong dari auth.users agar tidak ada user login tanpa profil
@@ -120,6 +122,8 @@ as $$
     where id = auth.uid() and role = 'admin'
   );
 $$;
+
+grant execute on function public.is_limena_admin() to anon, authenticated;
 
 drop policy if exists "Profil publik dapat dibaca semua pengguna" on public.profiles;
 create policy "Profil publik dapat dibaca semua pengguna"
@@ -349,6 +353,78 @@ alter table public.novels add column if not exists featured_in_hero boolean not 
 alter table public.novels add column if not exists editor_pick boolean not null default false;
 alter table public.novels add column if not exists created_at timestamptz not null default now();
 
+-- Selaraskan check constraint novels (terutama novels_release_day_check) tanpa merusak data lama
+alter table public.novels drop constraint if exists novels_release_day_check;
+alter table public.novels drop constraint if exists novels_genre_check;
+alter table public.novels drop constraint if exists novels_label_check;
+alter table public.novels drop constraint if exists novels_status_check;
+
+update public.novels
+set release_day = case lower(trim(coalesce(release_day, '')))
+  when 'sen' then 'Sen'
+  when 'senin' then 'Sen'
+  when 'sel' then 'Sel'
+  when 'selasa' then 'Sel'
+  when 'rab' then 'Rab'
+  when 'rabu' then 'Rab'
+  when 'kam' then 'Kam'
+  when 'kamis' then 'Kam'
+  when 'jum' then 'Jum'
+  when 'jumat' then 'Jum'
+  when 'sab' then 'Sab'
+  when 'sabtu' then 'Sab'
+  when 'min' then 'Min'
+  when 'minggu' then 'Min'
+  when 'tamat' then 'Tamat'
+  else 'Sen'
+end
+where release_day is null
+   or release_day not in ('Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min', 'Tamat');
+
+update public.novels
+set label = 'Karya Komunitas'
+where label is null or label not in ('Originals', 'Karya Komunitas');
+
+update public.novels
+set status = 'UP'
+where status is null or status not in ('UP', 'NEW', 'TAMAT');
+
+update public.novels
+set genre = 'Drama / Slice of Life'
+where genre is null or genre not in (
+  'Romansa',
+  'Fantasi',
+  'Sci-Fi',
+  'Misteri & Thriller',
+  'Horror',
+  'Drama / Slice of Life',
+  'Komedi'
+);
+
+alter table public.novels
+  add constraint novels_release_day_check
+  check (release_day in ('Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min', 'Tamat', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'));
+
+alter table public.novels
+  add constraint novels_label_check
+  check (label in ('Originals', 'Karya Komunitas'));
+
+alter table public.novels
+  add constraint novels_status_check
+  check (status in ('UP', 'NEW', 'TAMAT'));
+
+alter table public.novels
+  add constraint novels_genre_check
+  check (genre in (
+    'Romansa',
+    'Fantasi',
+    'Sci-Fi',
+    'Misteri & Thriller',
+    'Horror',
+    'Drama / Slice of Life',
+    'Komedi'
+  ));
+
 alter table public.novels enable row level security;
 
 do $$
@@ -430,7 +506,12 @@ alter table public.chapters add column if not exists likes_count integer not nul
 alter table public.chapters add column if not exists author_id uuid references auth.users(id) on delete set null default auth.uid();
 alter table public.chapters add column if not exists created_at timestamptz not null default now();
 
-update public.chapters set status = 'published' where status is null;
+update public.chapters set status = 'published' where status is null or status not in ('draft', 'published');
+
+alter table public.chapters drop constraint if exists chapters_status_check;
+alter table public.chapters
+  add constraint chapters_status_check
+  check (status in ('draft', 'published'));
 
 create index if not exists chapters_novel_idx on public.chapters(novel_id, chapter_number);
 

@@ -30,11 +30,13 @@ import {
   toggleLikeOnline,
   getFollowStatusAndCountOnline,
   toggleFollowOnline,
+  fetchAuthorSaweriaUrlOnline,
   type OnlineReadingHistoryItem,
 } from '../services/supabaseDb';
 import { isSupabaseConfigured } from '../lib/supabase';
-import type { SafeUser } from '../utils/auth';
+import { getSafeSaweriaHref, type SafeUser } from '../utils/auth';
 import { CoverImage } from './CoverImage';
+import { SaweriaSupportCard } from './SaweriaSupportCard';
 import { formatCompactCount } from '../utils/filtering';
 import { countNovelWords, estimateReadingMinutes } from '../utils/writer';
 
@@ -67,6 +69,7 @@ export const NovelDetail: React.FC<NovelDetailProps> = ({
   const [likesCount, setLikesCount] = useState(novel.likes);
   const [following, setFollowing] = useState(false);
   const [followerCount, setFollowerCount] = useState(0);
+  const [authorSaweriaUrl, setAuthorSaweriaUrl] = useState<string | null>(null);
   const [sortAsc, setSortAsc] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -81,6 +84,9 @@ export const NovelDetail: React.FC<NovelDetailProps> = ({
         (novel.authorUsername && novel.authorUsername === currentUser.username))
   );
   const canManage = isAdmin || isOwner;
+  const effectiveSaweriaUrl = getSafeSaweriaHref(
+    isOwner && currentUser ? currentUser.saweriaUrl : authorSaweriaUrl
+  );
 
   const visibleChapters = useMemo(
     () =>
@@ -105,24 +111,27 @@ export const NovelDetail: React.FC<NovelDetailProps> = ({
       Promise.all([
         getLikeStatusAndCountOnline('novel', novel.id, currentUser?.id),
         getFollowStatusAndCountOnline(authorKey, currentUser?.id),
-      ]).then(([likeRes, followRes]) => {
+        fetchAuthorSaweriaUrlOnline(novel.authorId, novel.authorUsername),
+      ]).then(([likeRes, followRes, saweriaRes]) => {
         if (cancelled) return;
         setLiked(likeRes.liked);
         setLikesCount(novel.likes + likeRes.count);
         setFollowing(followRes.following);
         setFollowerCount(followRes.count);
+        setAuthorSaweriaUrl(saweriaRes);
       });
     } else {
       setLiked(false);
       setLikesCount(novel.likes);
       setFollowing(false);
       setFollowerCount(0);
+      setAuthorSaweriaUrl(null);
     }
 
     return () => {
       cancelled = true;
     };
-  }, [novel.id, novel.likes, authorKey, currentUser?.id]);
+  }, [novel.id, novel.likes, novel.authorId, novel.authorUsername, authorKey, currentUser?.id]);
 
   const handleBookmarkToggle = () => {
     const status = toggleBookmark(novel.id);
@@ -383,6 +392,8 @@ export const NovelDetail: React.FC<NovelDetailProps> = ({
           <h2 className="text-base font-bold text-[#F7F5F0] mb-2">Sinopsis</h2>
           <p className="text-sm text-zinc-300 leading-relaxed">{novel.synopsis}</p>
         </section>
+
+        <SaweriaSupportCard saweriaUrl={effectiveSaweriaUrl} className="mt-5" />
 
         {/* Limena Ecosystem Bridge for Originals / Flagship / Siap Terbit */}
         {showPrintEditionBridge && (

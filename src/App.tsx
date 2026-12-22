@@ -85,6 +85,7 @@ export default function App() {
       const { novels, error } = await fetchAllOnlineNovels();
       if (error) {
         setCatalogError(error);
+        setOnlineNovels([]);
         return;
       }
       setCatalogError(null);
@@ -101,11 +102,11 @@ export default function App() {
       setTotalFollowers(0);
       return;
     }
-    const [history, followers] = await Promise.all([
+    const [historyRes, followers] = await Promise.all([
       fetchReadingHistoryOnline(user.id),
       getAuthorTotalFollowersOnline(user),
     ]);
-    setReadingHistory(history);
+    setReadingHistory(historyRes.items);
     setTotalFollowers(followers);
   }, []);
 
@@ -151,17 +152,15 @@ export default function App() {
   }, [currentUser, refreshUserLibrary]);
 
   const allNovels = useMemo(
-    () =>
-      isSupabaseConfigured && !catalogError && onlineNovels.length > 0
-        ? onlineNovels
-        : NOVELS_DATA,
-    [onlineNovels, catalogError]
+    () => (isSupabaseConfigured ? onlineNovels : NOVELS_DATA),
+    [onlineNovels]
   );
 
   const effectiveHistory = useMemo(() => {
+    if (isSupabaseConfigured && currentUser) return readingHistory;
     if (readingHistory.length > 0) return readingHistory;
     return historyRevision >= 0 ? getLocalReadingHistory() : [];
-  }, [readingHistory, historyRevision]);
+  }, [currentUser, readingHistory, historyRevision]);
 
   const communityNovels = useMemo(() => {
     if (!currentUser) return [];
@@ -317,7 +316,13 @@ export default function App() {
     const { chapter } = appendChapterToNovel(target, input);
     const { error } = await insertChapterOnline(novelId, chapter, currentUser?.id);
     if (error) return { error };
-    await updateNovelOnline(novelId, { status: chapter.isDraft ? target.status : 'UP' });
+    const statusUpdateRes = await updateNovelOnline(novelId, {
+      status: chapter.isDraft ? target.status : 'UP',
+    });
+    if (statusUpdateRes.error) {
+      await loadCatalog();
+      return { chapter, error: statusUpdateRes.error };
+    }
     await loadCatalog();
     return { chapter };
   };
@@ -444,23 +449,30 @@ export default function App() {
         <main className="mx-auto max-w-7xl px-4 py-4 sm:px-6 pb-28">
           {isSupabaseConfigured && catalogError && !dismissedSyncToast && (
             <div
-              role="status"
-              className="mb-4 flex items-center justify-between gap-3 rounded-xl bg-[#1F1F1F] border border-[#6B1D2A]/50 px-3.5 py-2.5 text-xs text-zinc-200"
+              role="alert"
+              className="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl bg-[#2A171A] border border-[#6B1D2A] px-4 py-3 text-xs text-[#F7F5F0]"
             >
-              <div className="flex items-center gap-2 min-w-0">
-                <WifiOff className="w-4 h-4 text-[#D49FA8] shrink-0" />
-                <p className="truncate">
-                  {catalogError} — Menampilkan katalog tersimpan.
-                </p>
+              <div className="flex items-start gap-2.5 min-w-0">
+                <WifiOff className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+                <p className="leading-relaxed break-words">{catalogError}</p>
               </div>
-              <button
-                type="button"
-                onClick={() => setDismissedSyncToast(true)}
-                aria-label="Tutup pemberitahuan sinkronisasi"
-                className="p-1 text-zinc-400 hover:text-white shrink-0 cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
+              <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                <button
+                  type="button"
+                  onClick={() => void loadCatalog()}
+                  className="rounded-lg bg-[#6B1D2A] px-3 py-1.5 text-[11px] font-semibold text-[#F7F5F0] hover:bg-[#4A121C] cursor-pointer"
+                >
+                  Muat Ulang
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDismissedSyncToast(true)}
+                  aria-label="Tutup pemberitahuan sinkronisasi"
+                  className="p-1 text-zinc-400 hover:text-white shrink-0 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
           )}
 
@@ -709,6 +721,7 @@ export default function App() {
                 onOpenAuth={() => openAuthModal('login')}
                 onOpenAdminPortal={() => openAuthModal('register_admin')}
                 onLogout={handleLogout}
+                onUserUpdated={setCurrentUser}
                 onSelectNovel={openNovel}
                 onSelectChapterByHistory={(novel, chapterId) => {
                   const chap =

@@ -6,6 +6,7 @@ export interface SafeUser {
   username: string;
   email: string;
   role: UserRole;
+  saweriaUrl?: string | null;
   createdAt: number;
 }
 
@@ -67,12 +68,69 @@ export function validateRegistration(
   return errors;
 }
 
+export function normalizeSaweriaUrl(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  const lower = trimmed.toLowerCase();
+  let canonical = trimmed;
+  if (lower.startsWith('https://saweria.co/')) {
+    canonical = `https://saweria.co/${trimmed.slice('https://saweria.co/'.length)}`;
+  } else if (lower.startsWith('http://saweria.co/')) {
+    canonical = `http://saweria.co/${trimmed.slice('http://saweria.co/'.length)}`;
+  }
+
+  return canonical;
+}
+
+export function validateSaweriaUrl(raw: string): string | undefined {
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+
+  if (/\s/.test(trimmed)) {
+    return 'Link Saweria tidak boleh mengandung spasi.';
+  }
+
+  const lower = trimmed.toLowerCase();
+  if (!lower.startsWith('https://saweria.co/') && !lower.startsWith('http://saweria.co/')) {
+    return 'Link Saweria harus diawali https://saweria.co/ atau http://saweria.co/.';
+  }
+
+  const normalized = normalizeSaweriaUrl(trimmed);
+  if (!normalized) return undefined;
+
+  try {
+    const parsed = new URL(normalized);
+    if (
+      (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') ||
+      parsed.hostname !== 'saweria.co'
+    ) {
+      return 'Link Saweria harus diawali https://saweria.co/ atau http://saweria.co/.';
+    }
+    const slug = parsed.pathname.replace(/^\/+|\/+$/g, '');
+    if (!slug) {
+      return 'Lengkapi link Saweria dengan username Anda (contoh: https://saweria.co/username).';
+    }
+  } catch {
+    return 'Format Link Saweria tidak valid (contoh: https://saweria.co/username).';
+  }
+
+  return undefined;
+}
+
+export function getSafeSaweriaHref(raw?: string | null): string | null {
+  if (!raw || typeof raw !== 'string') return null;
+  if (validateSaweriaUrl(raw)) return null;
+  return normalizeSaweriaUrl(raw);
+}
+
 export function mapProfileToSafeUser(params: {
   id: string;
   email: string;
   fullName: string;
   username: string;
   role: string;
+  saweriaUrl?: string | null;
   createdAt?: string | number | null;
 }): SafeUser {
   const normalizedRole: UserRole = params.role === 'admin' ? 'admin' : 'member';
@@ -82,6 +140,10 @@ export function mapProfileToSafeUser(params: {
       : params.createdAt
       ? Date.parse(params.createdAt) || Date.now()
       : Date.now();
+  const cleanSaweria =
+    typeof params.saweriaUrl === 'string' && params.saweriaUrl.trim()
+      ? params.saweriaUrl.trim()
+      : null;
 
   return {
     id: params.id,
@@ -89,6 +151,7 @@ export function mapProfileToSafeUser(params: {
     fullName: params.fullName,
     username: params.username,
     role: normalizedRole,
+    saweriaUrl: cleanSaweria,
     createdAt: parsedTime,
   };
 }

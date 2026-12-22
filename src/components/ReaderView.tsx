@@ -42,15 +42,17 @@ import {
   fetchChapterCommentsOnline,
   addChapterCommentOnline,
   upsertReadingHistoryOnline,
+  fetchAuthorSaweriaUrlOnline,
   type OnlineChapterComment,
 } from '../services/supabaseDb';
 import { isSupabaseConfigured, SUPABASE_NOT_CONFIGURED_MESSAGE } from '../lib/supabase';
 import { countWords, estimateReadingMinutes } from '../utils/writer';
 import { generateEpisodeRecap } from '../utils/curation';
 import { trackAnalyticsEvent } from '../utils/analytics';
-import type { SafeUser } from '../utils/auth';
+import { getSafeSaweriaHref, type SafeUser } from '../utils/auth';
 import { LimenaMark } from './LimenaLogo';
 import { QuoteCardModal } from './QuoteCardModal';
+import { SaweriaSupportCard } from './SaweriaSupportCard';
 
 interface ReaderViewProps {
   novel: Novel;
@@ -106,6 +108,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   const [likesCount, setLikesCount] = useState(chapter.likes);
   const [following, setFollowing] = useState(false);
   const [followerCount, setFollowerCount] = useState(0);
+  const [authorSaweriaUrl, setAuthorSaweriaUrl] = useState<string | null>(null);
   const [reminded, setReminded] = useState(() => isReleaseReminded(novel.id));
 
   const [comments, setComments] = useState<OnlineChapterComment[]>([]);
@@ -122,6 +125,14 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   const maxDepthRef = useRef(0);
   const completedSentRef = useRef(false);
   const isCommunity = novel.label === 'Karya Komunitas';
+  const isOwner = Boolean(
+    currentUser &&
+      ((novel.authorId && novel.authorId === currentUser.id) ||
+        (novel.authorUsername && novel.authorUsername === currentUser.username))
+  );
+  const effectiveSaweriaUrl = getSafeSaweriaHref(
+    isOwner && currentUser ? currentUser.saweriaUrl : authorSaweriaUrl
+  );
 
   const visibleChapters = useMemo(
     () =>
@@ -192,13 +203,15 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
         getLikeStatusAndCountOnline('chapter', chapter.id, currentUser?.id),
         getFollowStatusAndCountOnline(authorKey, currentUser?.id),
         fetchChapterCommentsOnline(chapter.id),
-      ]).then(([likeRes, followRes, commentsList]) => {
+        fetchAuthorSaweriaUrlOnline(novel.authorId, novel.authorUsername),
+      ]).then(([likeRes, followRes, commentsList, saweriaRes]) => {
         if (cancelled) return;
         setLiked(likeRes.liked);
         setLikesCount(chapter.likes + likeRes.count);
         setFollowing(followRes.following);
         setFollowerCount(followRes.count);
         setComments(commentsList);
+        setAuthorSaweriaUrl(saweriaRes);
       });
     } else {
       setLiked(false);
@@ -206,6 +219,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       setFollowing(false);
       setFollowerCount(0);
       setComments([]);
+      setAuthorSaweriaUrl(null);
     }
 
     return () => {
@@ -219,7 +233,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
         });
       }
     };
-  }, [novel.id, chapter, authorKey, currentUser?.id]);
+  }, [novel.id, novel.authorId, novel.authorUsername, chapter, authorKey, currentUser?.id]);
 
   useEffect(() => {
     const handleScroll = () => {
@@ -833,6 +847,8 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               </button>
             )}
           </div>
+
+          <SaweriaSupportCard saweriaUrl={effectiveSaweriaUrl} />
 
           {/* Primary End-of-Chapter Action Card */}
           <div className="rounded-2xl bg-[#1F1F1F] border border-[#2A2A2A] p-5 sm:p-6 text-[#F7F5F0] shadow-xl space-y-5">

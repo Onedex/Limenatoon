@@ -11,6 +11,8 @@ import { SafeUser } from '../utils/auth';
 import {
   NewNovelInput,
   NewChapterInput,
+  DAY_LABELS_ID,
+  normalizeReleaseDay,
   validateNewNovel,
   validateNewChapter,
   countWords,
@@ -78,16 +80,7 @@ interface WriterStudioProps {
 type AdminLabelChoice = 'originals' | 'komunitas';
 export type StudioTab = 'works' | 'create' | 'chapter' | 'curate';
 
-const DAY_LABELS: Record<ReleaseDay, string> = {
-  Sen: 'Senin',
-  Sel: 'Selasa',
-  Rab: 'Rabu',
-  Kam: 'Kamis',
-  Jum: 'Jumat',
-  Sab: 'Sabtu',
-  Min: 'Minggu',
-  Tamat: 'Tamat',
-};
+const DAY_LABELS: Record<ReleaseDay, string> = DAY_LABELS_ID;
 
 const WRITER_GENRES = GENRES_LIST.filter((g) => g !== 'Semua');
 
@@ -178,7 +171,7 @@ export const WriterStudio: React.FC<WriterStudioProps> = ({
       if (target) {
         setTitle(target.title);
         setGenre(target.genre);
-        setReleaseDay(target.releaseDay);
+        setReleaseDay(normalizeReleaseDay(target.releaseDay));
         setSynopsis(target.synopsis);
         setAdminLabelChoice(getChoiceFromNovel(target));
         setFeaturedInHero(Boolean(target.featuredInHero));
@@ -275,11 +268,12 @@ export const WriterStudio: React.FC<WriterStudioProps> = ({
       ? resolveAdminLabel(adminLabelChoice)
       : 'Karya Komunitas';
 
+    const normalizedDay = normalizeReleaseDay(String(releaseDay));
     const input: NewNovelInput = {
       title,
       author: currentUser.fullName,
       genre,
-      releaseDay,
+      releaseDay: normalizedDay,
       synopsis,
       label: resolvedLabel,
       featuredInHero: isAdmin ? featuredInHero : false,
@@ -723,7 +717,10 @@ export const WriterStudio: React.FC<WriterStudioProps> = ({
               <select
                 id="novel-day"
                 value={releaseDay}
-                onChange={(e) => setReleaseDay(e.target.value as ReleaseDay)}
+                onChange={(e) => {
+                  setReleaseDay(normalizeReleaseDay(e.target.value));
+                  setNovelErrors((p) => ({ ...p, releaseDay: undefined }));
+                }}
                 className="w-full rounded-xl bg-[#141414] border border-[#333333] px-3.5 py-2.5 text-sm text-[#F7F5F0] focus:border-[#6B1D2A] focus:outline-none"
               >
                 {DAYS_LIST.map((day) => (
@@ -732,6 +729,9 @@ export const WriterStudio: React.FC<WriterStudioProps> = ({
                   </option>
                 ))}
               </select>
+              {novelErrors.releaseDay && (
+                <p className="mt-1 text-xs text-red-400">{novelErrors.releaseDay}</p>
+              )}
             </div>
           </div>
 

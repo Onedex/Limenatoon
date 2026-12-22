@@ -30,7 +30,7 @@ test('supabase/schema.sql is idempotent, safe for existing data, and reloads Pos
 
 test('all tables and columns queried in supabaseDb.ts exist in schema.sql with ALTER TABLE ADD COLUMN IF NOT EXISTS', () => {
   const requiredTableColumns: Record<string, string[]> = {
-    profiles: ['id', 'full_name', 'username', 'role', 'created_at'],
+    profiles: ['id', 'full_name', 'username', 'role', 'saweria_url', 'created_at'],
     novels: [
       'id',
       'title',
@@ -119,9 +119,12 @@ test('all tables and columns queried in supabaseDb.ts exist in schema.sql with A
   }
 });
 
-test('supabase client supports sb_publishable_ keys and surfaces Postgres error codes', () => {
+test('supabase client supports sb_publishable_ keys, surfaces Postgres error codes, and handles 23514 release_day check', () => {
   assert.ok(supabaseClientTs.includes('sb_publishable_'));
   assert.ok(dbServiceTs.includes('error.code'));
   assert.ok(dbServiceTs.includes('error.message'));
   assert.ok(dbServiceTs.includes('console.error'));
+  assert.ok(dbServiceTs.includes('23514'));
+  assert.ok(schemaSql.includes('drop constraint if exists novels_release_day_check'));
+  assert.ok(schemaSql.includes('add constraint novels_release_day_check'));
 });
