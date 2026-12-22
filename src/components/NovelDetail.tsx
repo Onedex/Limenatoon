@@ -257,7 +257,7 @@ export const NovelDetail: React.FC<NovelDetailProps> = ({
         <div className="flex flex-col sm:flex-row gap-6 items-center sm:items-start bg-[#1F1F1F] border border-[#2A2A2A] rounded-2xl p-6 shadow-xl">
           <div className="w-40 sm:w-48 aspect-[2/3] shrink-0 rounded-xl overflow-hidden shadow-2xl border border-white/10">
             <CoverImage
-              src={novel.coverImage}
+              src={(novel as any).cover_url || novel.coverImage}
               alt={novel.title}
               author={novel.author}
               genre={novel.genre}

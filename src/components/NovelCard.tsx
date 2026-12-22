@@ -35,7 +35,6 @@ export const NovelCard: React.FC<NovelCardProps> = ({ novel, onClick }) => {
       <div className="relative aspect-[2/3] w-full overflow-hidden rounded-xl bg-[#1F1F1F] border border-[#2A2A2A] shadow-md group-hover:border-[#6B1D2A]/70 transition-colors">
         <CoverImage
           src={(novel as any).cover_url || novel.coverImage}
-          
           alt={novel.title}
           author={novel.author}
           genre={novel.genre}

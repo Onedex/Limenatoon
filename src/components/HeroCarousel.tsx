@@ -83,7 +83,7 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ novels, onSelectNove
       {/* Background Banner with Gradient Scrim */}
       <div className="absolute inset-0 z-0 pointer-events-none">
         <CoverImage
-          src={current.coverImage}
+          src={(current as any).cover_url || current.coverImage}
           alt=""
           className="h-full w-full object-cover opacity-20 blur-sm scale-105 transition-all duration-700"
         />
@@ -101,7 +101,7 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ novels, onSelectNove
           className="w-36 sm:w-44 aspect-[2/3] shrink-0 rounded-xl overflow-hidden shadow-2xl border border-white/10 cursor-pointer group relative text-left"
         >
           <CoverImage
-            src={current.coverImage}
+            src={(current as any).cover_url || current.coverImage}
             alt={current.title}
             author={current.author}
             genre={current.genre}

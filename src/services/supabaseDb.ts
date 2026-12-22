@@ -53,7 +53,9 @@ interface NovelRow {
   author_id: string | null;
   author_username: string | null;
   synopsis: string;
-  cover_image: string;
+  cover_image?: string | null;
+  cover_url?: string | null;
+  coverImage?: string | null;
   genre: string;
   genres: string[] | null;
   label: string;
@@ -241,7 +243,7 @@ function mapNovelRow(row: Partial<NovelRow>, chapters: Chapter[]): Novel {
     authorId: row.author_id ?? undefined,
     authorUsername: row.author_username ?? undefined,
     synopsis: String(row.synopsis ?? ''),
-    coverImage: row.cover_image ?? '',
+    coverImage: row.cover_url || row.coverImage || row.cover_image || '',
     genre: primaryGenre,
     genres:
       Array.isArray(row.genres) && row.genres.length > 0
