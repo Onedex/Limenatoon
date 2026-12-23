@@ -17,6 +17,7 @@ import {
   BellRing,
   BookMarked,
   ExternalLink,
+  X,
 } from 'lucide-react';
 import {
   isBookmarked,
@@ -72,6 +73,8 @@ export const NovelDetail: React.FC<NovelDetailProps> = ({
   const [authorSaweriaUrl, setAuthorSaweriaUrl] = useState<string | null>(null);
   const [sortAsc, setSortAsc] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [isCoverOpen, setIsCoverOpen] = useState(false);
+  const coverSrc = (novel as any).cover_url || novel.coverImage;
 
   const isCommunity = novel.label === 'Karya Komunitas';
   const totalWords = useMemo(() => countNovelWords(novel, false), [novel]);
@@ -132,6 +135,28 @@ export const NovelDetail: React.FC<NovelDetailProps> = ({
       cancelled = true;
     };
   }, [novel.id, novel.likes, novel.authorId, novel.authorUsername, authorKey, currentUser?.id]);
+
+  useEffect(() => {
+    setIsCoverOpen(false);
+  }, [novel.id]);
+
+  useEffect(() => {
+    if (!isCoverOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsCoverOpen(false);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isCoverOpen]);
 
   const handleBookmarkToggle = () => {
     const status = toggleBookmark(novel.id);
@@ -255,15 +280,20 @@ export const NovelDetail: React.FC<NovelDetailProps> = ({
         )}
         {/* Header Card */}
         <div className="flex flex-col sm:flex-row gap-6 items-center sm:items-start bg-[#1F1F1F] border border-[#2A2A2A] rounded-2xl p-6 shadow-xl">
-          <div className="w-40 sm:w-48 aspect-[2/3] shrink-0 rounded-xl overflow-hidden shadow-2xl border border-white/10">
+          <button
+            type="button"
+            onClick={() => setIsCoverOpen(true)}
+            aria-label={`Perbesar cover ${novel.title}`}
+            className="w-40 sm:w-48 aspect-[2/3] shrink-0 rounded-xl overflow-hidden shadow-2xl border border-white/10 cursor-pointer transition-all duration-200 hover:opacity-90 hover:scale-[1.02] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6B1D2A]"
+          >
             <CoverImage
-              src={(novel as any).cover_url || novel.coverImage}
+              src={coverSrc}
               alt={novel.title}
               author={novel.author}
               genre={novel.genre}
               className="h-full w-full object-cover"
             />
-          </div>
+          </button>
 
           <div className="flex-1 flex flex-col text-center sm:text-left">
             <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 text-xs text-zinc-400 mb-2">
@@ -542,6 +572,41 @@ export const NovelDetail: React.FC<NovelDetailProps> = ({
           )}
         </section>
       </main>
+
+      {isCoverOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Preview cover ${novel.title}`}
+          onClick={() => setIsCoverOpen(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-4"
+        >
+          <button
+            type="button"
+            onClick={() => setIsCoverOpen(false)}
+            aria-label="Tutup preview cover"
+            className="fixed top-4 right-4 z-10 flex h-11 w-11 items-center justify-center rounded-full bg-white/10 text-[#F7F5F0] hover:bg-white/20 transition-colors cursor-pointer"
+          >
+            <X className="w-6 h-6" />
+          </button>
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="flex items-center justify-center"
+          >
+            <CoverImage
+              src={coverSrc}
+              alt={novel.title}
+              author={novel.author}
+              genre={novel.genre}
+              className={
+                coverSrc
+                  ? 'max-w-[92vw] max-h-[88vh] w-auto h-auto object-contain rounded-xl shadow-2xl'
+                  : 'w-[min(92vw,calc(88vh*2/3))] aspect-[2/3] max-w-[92vw] max-h-[88vh] rounded-xl shadow-2xl'
+              }
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 };
