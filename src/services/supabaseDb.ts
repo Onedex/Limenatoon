@@ -15,8 +15,23 @@ import {
   normalizeReleaseDay as normalizeReleaseDayAlias,
   toDbReleaseDayCandidates,
 } from '../utils/writer';
-import { supabase, SUPABASE_NOT_CONFIGURED_MESSAGE } from '../lib/supabase';
+import {
+  isSupabaseConfigured,
+  supabase,
+  supabaseUrlHost,
+  SUPABASE_NOT_CONFIGURED_MESSAGE,
+} from '../lib/supabase';
 import { cleanChapterTitle } from '../utils/eligibility';
+
+export interface CatalogDebugInfo {
+  rawNovelsCount: number;
+  rawChaptersCount: number;
+  mappedNovelsCount: number;
+  supabaseConfigured: boolean;
+  supabaseUrlHost?: string;
+  novelsError?: string;
+  chaptersError?: string;
+}
 
 export interface OnlineReadingHistoryItem {
   novelId: string;
@@ -610,8 +625,25 @@ export async function signOutFromSupabase(): Promise<void> {
 }
 
 /* ---------------- Novels & Chapters ---------------- */
-export async function fetchAllOnlineNovels(): Promise<{ novels: Novel[]; error?: string }> {
-  if (!supabase) return { novels: [] };
+export async function fetchAllOnlineNovels(): Promise<{
+  novels: Novel[];
+  error?: string;
+  debugInfo: CatalogDebugInfo;
+}> {
+  if (!supabase) {
+    return {
+      novels: [],
+      error:
+        'Supabase client belum terkonfigurasi. Pastikan VITE_SUPABASE_URL dan VITE_SUPABASE_ANON_KEY tersedia di environment build.',
+      debugInfo: {
+        rawNovelsCount: 0,
+        rawChaptersCount: 0,
+        mappedNovelsCount: 0,
+        supabaseConfigured: isSupabaseConfigured,
+        supabaseUrlHost,
+      },
+    };
+  }
 
   let [novelsRes, chaptersRes] = await Promise.all([
     supabase.from('novels').select('*').order('created_at', { ascending: false }),
@@ -625,33 +657,46 @@ export async function fetchAllOnlineNovels(): Promise<{ novels: Novel[]; error?:
     chaptersRes = await supabase.from('chapters').select('*');
   }
 
+  const rawNovelsRows = Array.isArray(novelsRes.data)
+    ? (novelsRes.data as Partial<NovelRow>[])
+    : [];
+  const rawChaptersRows = Array.isArray(chaptersRes.data)
+    ? (chaptersRes.data as Partial<ChapterRow>[])
+    : [];
+
   if (novelsRes.error) {
+    const novelsError = formatSupabaseError(
+      'fetchAllOnlineNovels.novels',
+      'Gagal memuat katalog novel dari Supabase',
+      novelsRes.error,
+      false
+    );
     return {
       novels: [],
-      error: formatSupabaseError(
-        'fetchAllOnlineNovels.novels',
-        'Gagal memuat katalog novel dari Supabase',
-        novelsRes.error,
-        false
-      ),
+      error: novelsError,
+      debugInfo: {
+        rawNovelsCount: rawNovelsRows.length,
+        rawChaptersCount: rawChaptersRows.length,
+        mappedNovelsCount: 0,
+        supabaseConfigured: true,
+        supabaseUrlHost,
+        novelsError,
+      },
     };
   }
+
+  let chaptersError: string | undefined;
+  const chaptersByNovel = new Map<string, Chapter[]>();
 
   if (chaptersRes.error) {
-    return {
-      novels: [],
-      error: formatSupabaseError(
-        'fetchAllOnlineNovels.chapters',
-        'Gagal memuat daftar bab dari Supabase',
-        chaptersRes.error,
-        false
-      ),
-    };
-  }
-
-  const chaptersByNovel = new Map<string, Chapter[]>();
-  if (Array.isArray(chaptersRes.data)) {
-    (chaptersRes.data as Partial<ChapterRow>[]).forEach((row) => {
+    chaptersError = formatSupabaseError(
+      'fetchAllOnlineNovels.chapters',
+      'Gagal memuat daftar bab dari Supabase (daftar novel tetap ditampilkan)',
+      chaptersRes.error,
+      false
+    );
+  } else {
+    rawChaptersRows.forEach((row) => {
       if (!row.novel_id) return;
       const existing = chaptersByNovel.get(row.novel_id) ?? [];
       existing.push(mapChapterRow(row));
@@ -660,11 +705,33 @@ export async function fetchAllOnlineNovels(): Promise<{ novels: Novel[]; error?:
     chaptersByNovel.forEach((list) => list.sort((a, b) => a.chapterNumber - b.chapterNumber));
   }
 
-  const novels = ((novelsRes.data ?? []) as Partial<NovelRow>[])
+  const novels = rawNovelsRows
     .filter((row) => Boolean(row.id))
     .map((row) => mapNovelRow(row, chaptersByNovel.get(String(row.id)) ?? []));
 
-  return { novels };
+  const debugInfo: CatalogDebugInfo = {
+    rawNovelsCount: rawNovelsRows.length,
+    rawChaptersCount: rawChaptersRows.length,
+    mappedNovelsCount: novels.length,
+    supabaseConfigured: true,
+    supabaseUrlHost,
+    chaptersError,
+  };
+
+  if (rawNovelsRows.length === 0) {
+    return {
+      novels: [],
+      error:
+        'Query tabel novels berhasil tetapi mengembalikan 0 baris untuk pengunjung anonim (kemungkinan RLS memblokir SELECT publik atau tabel novels masih kosong).',
+      debugInfo,
+    };
+  }
+
+  return {
+    novels,
+    error: chaptersError,
+    debugInfo,
+  };
 }
 
 export async function uploadCoverImageOnline(

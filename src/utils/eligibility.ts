@@ -1,8 +1,10 @@
 import type { Chapter, Novel } from '../data/novels';
 import { countWords } from './writer';
 
-export const MIN_PUBLIC_CONSECUTIVE_CHAPTERS = 3;
-export const MIN_CHAPTER_WORD_COUNT = 2500;
+export const MIN_PUBLIC_CONSECUTIVE_CHAPTERS = 1;
+export const MIN_CHAPTER_WORD_COUNT = 1;
+
+const BLOCKED_PUBLIC_STATUSES = new Set(['draft', 'rejected']);
 
 export type NovelIneligibilityReason = 'status' | 'cover' | 'chapters';
 
@@ -87,6 +89,40 @@ export function hasValidCoverUrl(
 }
 
 /**
+ * Returns non-draft published chapters sorted by chapterNumber that meet minWords,
+ * deduplicating identical chapter numbers by keeping the longest version.
+ */
+export function getPublishedReadableChapters(
+  chapters: Chapter[],
+  minWords = MIN_CHAPTER_WORD_COUNT
+): Chapter[] {
+  if (!Array.isArray(chapters) || chapters.length === 0) return [];
+
+  const bestValidByNumber = new Map<number, { chapter: Chapter; words: number }>();
+
+  for (const chap of chapters) {
+    if (!chap) continue;
+    const rawStatus = (chap as { status?: string }).status;
+    if (chap.isDraft || rawStatus === 'draft') continue;
+
+    const num = Number(chap.chapterNumber);
+    if (!Number.isInteger(num) || num < 1) continue;
+
+    const words = getChapterWordCount(chap);
+    if (words < minWords) continue;
+
+    const existing = bestValidByNumber.get(num);
+    if (!existing || words > existing.words) {
+      bestValidByNumber.set(num, { chapter: chap, words });
+    }
+  }
+
+  return Array.from(bestValidByNumber.entries())
+    .sort((a, b) => a[0] - b[0])
+    .map(([, entry]) => entry.chapter);
+}
+
+/**
  * Returns contiguous published chapters starting at Bab 1 (1, 2, 3, ...)
  * where each chapter meets the minimum word count threshold.
  */
@@ -126,10 +162,10 @@ export function getConsecutiveValidChaptersFromOne(
 }
 
 /**
- * Evaluates whether a novel meets all Limenatoon public display requirements:
- * - status === 'UP'
+ * Evaluates whether a novel meets the relaxed Limenatoon public display requirements:
+ * - status is public (not 'draft' or 'rejected')
  * - cover_url is present and non-empty
- * - at least 3 consecutive published chapters starting at Bab 1, each >= 2500 words
+ * - at least 1 published readable chapter
  */
 export function getNovelPublicEligibility(novel: Novel): NovelEligibilityResult {
   const effectiveStatus =
@@ -137,13 +173,14 @@ export function getNovelPublicEligibility(novel: Novel): NovelEligibilityResult 
       ? novel.rawStatus.trim()
       : String(novel.status ?? '').trim();
 
-  const statusOk = effectiveStatus === 'UP';
+  const normalizedStatus = effectiveStatus.toLowerCase();
+  const statusOk = normalizedStatus.length > 0 && !BLOCKED_PUBLIC_STATUSES.has(normalizedStatus);
   const coverOk = hasValidCoverUrl(novel);
-  const consecutiveValidChapters = getConsecutiveValidChaptersFromOne(
+  const readableChapters = getPublishedReadableChapters(
     novel.chapters ?? [],
     MIN_CHAPTER_WORD_COUNT
   );
-  const chaptersOk = consecutiveValidChapters.length >= MIN_PUBLIC_CONSECUTIVE_CHAPTERS;
+  const chaptersOk = readableChapters.length >= MIN_PUBLIC_CONSECUTIVE_CHAPTERS;
 
   const reasons: NovelIneligibilityReason[] = [];
   if (!statusOk) reasons.push('status');
@@ -155,8 +192,8 @@ export function getNovelPublicEligibility(novel: Novel): NovelEligibilityResult 
     statusOk,
     coverOk,
     chaptersOk,
-    consecutiveValidChapters,
-    consecutiveValidCount: consecutiveValidChapters.length,
+    consecutiveValidChapters: readableChapters,
+    consecutiveValidCount: readableChapters.length,
     reasons,
   };
 }

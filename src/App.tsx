@@ -25,6 +25,7 @@ import type { SafeUser } from './utils/auth';
 import {
   isSupabaseConfigured,
   supabase,
+  supabaseUrlHost,
   SUPABASE_NOT_CONFIGURED_MESSAGE,
 } from './lib/supabase';
 import {
@@ -41,6 +42,7 @@ import {
   fetchReadingHistoryOnline,
   getAuthorTotalFollowersOnline,
   filterVisibleChapters,
+  type CatalogDebugInfo,
   type OnlineReadingHistoryItem,
 } from './services/supabaseDb';
 import {
@@ -71,6 +73,7 @@ export default function App() {
   const [onlineNovels, setOnlineNovels] = useState<Novel[]>([]);
   const [isLoadingCatalog, setIsLoadingCatalog] = useState<boolean>(isSupabaseConfigured);
   const [catalogError, setCatalogError] = useState<string | null>(null);
+  const [catalogDebugInfo, setCatalogDebugInfo] = useState<CatalogDebugInfo | null>(null);
   const [dismissedSyncToast, setDismissedSyncToast] = useState(false);
   const [readingHistory, setReadingHistory] = useState<OnlineReadingHistoryItem[]>([]);
   const [historyRevision, setHistoryRevision] = useState(0);
@@ -78,23 +81,41 @@ export default function App() {
 
   const loadCatalog = useCallback(async () => {
     if (!isSupabaseConfigured) {
+      setCatalogDebugInfo({
+        rawNovelsCount: 0,
+        rawChaptersCount: 0,
+        mappedNovelsCount: 0,
+        supabaseConfigured: false,
+        supabaseUrlHost,
+      });
+      setCatalogError(
+        'Supabase client belum terkonfigurasi. Pastikan VITE_SUPABASE_URL dan VITE_SUPABASE_ANON_KEY tersedia di environment build.'
+      );
       setIsLoadingCatalog(false);
       return;
     }
     setIsLoadingCatalog(true);
     try {
-      const { novels, error } = await fetchAllOnlineNovels();
-      if (error) {
-        setCatalogError(error);
-        setOnlineNovels([]);
-        return;
-      }
-      setCatalogError(null);
-      setDismissedSyncToast(false);
+      const { novels, error, debugInfo } = await fetchAllOnlineNovels();
+      setCatalogDebugInfo(debugInfo);
       setOnlineNovels(novels);
+      setCatalogError(error ?? null);
+      setDismissedSyncToast(false);
     } catch (err) {
-      setCatalogError(err instanceof Error ? err.message : String(err));
+      const message =
+        err instanceof Error
+          ? err.message
+          : 'Terjadi kesalahan tak terduga saat memuat katalog novel.';
+      setCatalogError(message);
+      setCatalogDebugInfo({
+        rawNovelsCount: 0,
+        rawChaptersCount: 0,
+        mappedNovelsCount: 0,
+        supabaseConfigured: isSupabaseConfigured,
+        supabaseUrlHost,
+      });
       setOnlineNovels([]);
+      setDismissedSyncToast(false);
     } finally {
       setIsLoadingCatalog(false);
     }
@@ -164,6 +185,19 @@ export default function App() {
     () => filterPubliclyEligibleNovels(allNovels),
     [allNovels]
   );
+
+  const eligibilityBreakdown = useMemo(() => {
+    let statusFailed = 0;
+    let coverFailed = 0;
+    let chaptersFailed = 0;
+    allNovels.forEach((n) => {
+      const res = getNovelPublicEligibility(n);
+      if (!res.statusOk) statusFailed += 1;
+      if (!res.coverOk) coverFailed += 1;
+      if (!res.chaptersOk) chaptersFailed += 1;
+    });
+    return { statusFailed, coverFailed, chaptersFailed };
+  }, [allNovels]);
 
   const effectiveHistory = useMemo(() => {
     if (isSupabaseConfigured && currentUser) return readingHistory;
@@ -469,34 +503,71 @@ export default function App() {
         />
 
         <main className="mx-auto max-w-7xl px-4 py-4 sm:px-6 pb-28">
-          {isSupabaseConfigured && catalogError && !dismissedSyncToast && (
-            <div
-              role="alert"
-              className="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl bg-[#2A171A] border border-[#6B1D2A] px-4 py-3 text-xs text-[#F7F5F0]"
-            >
-              <div className="flex items-start gap-2.5 min-w-0">
-                <WifiOff className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
-                <p className="leading-relaxed break-words">{catalogError}</p>
-              </div>
-              <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
-                <button
-                  type="button"
-                  onClick={() => void loadCatalog()}
-                  className="rounded-lg bg-[#6B1D2A] px-3 py-1.5 text-[11px] font-semibold text-[#F7F5F0] hover:bg-[#4A121C] cursor-pointer"
+          {!isLoadingCatalog &&
+            !dismissedSyncToast &&
+            (Boolean(catalogError) ||
+              (currentTab === 'schedule' ? scheduleFiltered.length === 0 : homeFiltered.length === 0)) && (() => {
+              const displayedCount =
+                currentTab === 'schedule' ? scheduleFiltered.length : homeFiltered.length;
+              const rawNovelsCount = catalogDebugInfo?.rawNovelsCount ?? 0;
+              const rawChaptersCount = catalogDebugInfo?.rawChaptersCount ?? 0;
+              const mappedNovelsCount = catalogDebugInfo?.mappedNovelsCount ?? allNovels.length;
+              const configured = catalogDebugInfo?.supabaseConfigured ?? isSupabaseConfigured;
+              const host = catalogDebugInfo?.supabaseUrlHost ?? supabaseUrlHost;
+              return (
+                <div
+                  role="alert"
+                  className="mb-4 flex flex-col gap-3 rounded-xl bg-[#2A171A] border border-[#6B1D2A] px-4 py-3 text-xs text-[#F7F5F0]"
                 >
-                  Muat Ulang
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDismissedSyncToast(true)}
-                  aria-label="Tutup pemberitahuan sinkronisasi"
-                  className="p-1 text-zinc-400 hover:text-white shrink-0 cursor-pointer"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-          )}
+                  <div className="flex items-start justify-between gap-2.5">
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <WifiOff className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+                      <div className="min-w-0 space-y-1">
+                        <p className="font-semibold text-red-200 leading-snug break-words">
+                          {catalogError
+                            ? catalogError
+                            : 'Katalog menampilkan 0 novel setelah filter publik diterapkan.'}
+                        </p>
+                        <div className="text-[11px] text-zinc-300 leading-relaxed space-y-0.5 tabular-nums break-words">
+                          <p>
+                            Supabase:{' '}
+                            <strong className={configured ? 'text-emerald-300' : 'text-red-300'}>
+                              {configured ? 'terkonfigurasi' : 'tidak terkonfigurasi'}
+                            </strong>
+                            {host ? ` (${host})` : ''}
+                          </p>
+                          <p>
+                            Baris mentah: novels={rawNovelsCount}, chapters={rawChaptersCount} &bull; Dipetakan={mappedNovelsCount} &bull; Lolos filter UI={displayedCount}
+                          </p>
+                          {mappedNovelsCount > 0 && publicNovels.length === 0 && (
+                            <p className="text-amber-200">
+                              Penyaring publik: status draft/rejected ({eligibilityBreakdown.statusFailed}), tanpa cover ({eligibilityBreakdown.coverFailed}), belum ada bab terbit ({eligibilityBreakdown.chaptersFailed}).
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setDismissedSyncToast(true)}
+                      aria-label="Tutup pemberitahuan sinkronisasi"
+                      className="p-1 text-zinc-400 hover:text-white shrink-0 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => void loadCatalog()}
+                      className="rounded-lg bg-[#6B1D2A] px-3 py-1.5 text-[11px] font-semibold text-[#F7F5F0] hover:bg-[#4A121C] cursor-pointer"
+                    >
+                      Muat Ulang
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
 
           {currentTab === 'home' && (
             <>

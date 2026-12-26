@@ -14,6 +14,15 @@ const hasValidKey =
 
 export const isSupabaseConfigured = hasValidUrl && hasValidKey;
 
+export const supabaseUrlHost: string | undefined = (() => {
+  if (!hasValidUrl) return undefined;
+  try {
+    return new URL(rawUrl).hostname;
+  } catch {
+    return undefined;
+  }
+})();
+
 export const supabase: SupabaseClient | null = isSupabaseConfigured
   ? createClient(rawUrl, rawAnonKey, {
       auth: {

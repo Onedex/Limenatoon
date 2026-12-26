@@ -6,9 +6,9 @@ import {
   formatChapterHeading,
   getChapterWordCount,
   getConsecutiveValidChaptersFromOne,
+  getPublishedReadableChapters,
   getNovelPublicEligibility,
   filterPubliclyEligibleNovels,
-  MIN_CHAPTER_WORD_COUNT,
 } from './eligibility';
 
 function makeWords(count: number): string {
@@ -46,9 +46,7 @@ function makeNovel(overrides: Partial<Novel> = {}): Novel {
     views: 0,
     rating: 5,
     chapters: overrides.chapters ?? [
-      makeChapter({ chapterNumber: 1, wordCount: 2500 }),
-      makeChapter({ chapterNumber: 2, wordCount: 2600 }),
-      makeChapter({ chapterNumber: 3, wordCount: 3000 }),
+      makeChapter({ chapterNumber: 1, wordCount: 180 }),
     ],
   };
 }
@@ -84,104 +82,90 @@ test('getChapterWordCount prefers wordCount metadata and falls back to content',
   );
 });
 
-test('getConsecutiveValidChaptersFromOne enforces starting at 1, no gaps, published only, and >= 2500 words', () => {
-  // Gap at chapter 3 -> only 1, 2 count
+test('getPublishedReadableChapters returns sorted non-draft readable chapters including sparse numbers', () => {
+  const sparse = [
+    makeChapter({ id: 'c6', chapterNumber: 6, wordCount: 150 }),
+    makeChapter({ id: 'c2-draft', chapterNumber: 2, wordCount: 300, isDraft: true }),
+    makeChapter({ id: 'c1-empty', chapterNumber: 1, wordCount: 0, content: [] }),
+    makeChapter({ id: 'c4-short', chapterNumber: 4, wordCount: 90 }),
+    makeChapter({ id: 'c4-long', chapterNumber: 4, wordCount: 220 }),
+  ];
+  assert.deepEqual(
+    getPublishedReadableChapters(sparse).map((c) => c.id),
+    ['c4-long', 'c6']
+  );
+});
+
+test('getConsecutiveValidChaptersFromOne enforces starting at 1, no gaps, published only, and custom minWords', () => {
   const gapped = [
     makeChapter({ chapterNumber: 1, wordCount: 2500 }),
     makeChapter({ chapterNumber: 2, wordCount: 2500 }),
     makeChapter({ chapterNumber: 4, wordCount: 2800 }),
   ];
   assert.deepEqual(
-    getConsecutiveValidChaptersFromOne(gapped).map((c) => c.chapterNumber),
+    getConsecutiveValidChaptersFromOne(gapped, 2500).map((c) => c.chapterNumber),
     [1, 2]
   );
 
-  // Starting at chapter 2 -> 0 consecutive from 1
   const missingOne = [
     makeChapter({ chapterNumber: 2, wordCount: 3000 }),
     makeChapter({ chapterNumber: 3, wordCount: 3000 }),
-    makeChapter({ chapterNumber: 4, wordCount: 3000 }),
   ];
-  assert.equal(getConsecutiveValidChaptersFromOne(missingOne).length, 0);
+  assert.equal(getConsecutiveValidChaptersFromOne(missingOne, 2500).length, 0);
 
-  // Chapter 2 below 2500 words breaks sequence
   const shortCh2 = [
     makeChapter({ chapterNumber: 1, wordCount: 2600 }),
-    makeChapter({ chapterNumber: 2, wordCount: MIN_CHAPTER_WORD_COUNT - 1 }),
+    makeChapter({ chapterNumber: 2, wordCount: 2499 }),
     makeChapter({ chapterNumber: 3, wordCount: 2600 }),
   ];
   assert.deepEqual(
-    getConsecutiveValidChaptersFromOne(shortCh2).map((c) => c.chapterNumber),
+    getConsecutiveValidChaptersFromOne(shortCh2, 2500).map((c) => c.chapterNumber),
     [1]
   );
-
-  // Draft chapter 2 breaks public sequence
-  const draftCh2 = [
-    makeChapter({ chapterNumber: 1, wordCount: 2600 }),
-    makeChapter({ chapterNumber: 2, wordCount: 2600, isDraft: true }),
-    makeChapter({ chapterNumber: 3, wordCount: 2600 }),
-  ];
-  assert.deepEqual(
-    getConsecutiveValidChaptersFromOne(draftCh2).map((c) => c.chapterNumber),
-    [1]
-  );
-
-  // Duplicate chapter 1 rows do not artificially satisfy 3 chapters
-  const dupNums = [
-    makeChapter({ id: 'a', chapterNumber: 1, wordCount: 2600 }),
-    makeChapter({ id: 'b', chapterNumber: 1, wordCount: 2700 }),
-    makeChapter({ id: 'c', chapterNumber: 2, wordCount: 2600 }),
-  ];
-  assert.deepEqual(
-    getConsecutiveValidChaptersFromOne(dupNums).map((c) => c.id),
-    ['b', 'c']
-  );
-
-  // Fallback to content word count when wordCount is missing
-  const contentFallback = [
-    makeChapter({ chapterNumber: 1, content: [makeWords(2500)] }),
-    makeChapter({ chapterNumber: 2, content: [makeWords(2510)] }),
-    makeChapter({ chapterNumber: 3, content: [makeWords(2520)] }),
-  ];
-  assert.equal(getConsecutiveValidChaptersFromOne(contentFallback).length, 3);
 });
 
-test('getNovelPublicEligibility enforces status === UP, non-empty cover_url, and >= 3 consecutive valid chapters', () => {
-  const eligible = makeNovel({ id: 'ok', rawStatus: 'UP', cover_url: 'https://cdn.example.com/ok.jpg' });
-  const okResult = getNovelPublicEligibility(eligible);
-  assert.equal(okResult.eligible, true);
-  assert.deepEqual(okResult.reasons, []);
+test('getNovelPublicEligibility allows public statuses (UP/NEW), non-empty cover, and >= 1 published chapter', () => {
+  const upNovel = makeNovel({ id: 'up', rawStatus: 'UP', cover_url: 'https://cdn.example.com/ok.jpg' });
+  assert.equal(getNovelPublicEligibility(upNovel).eligible, true);
+  assert.deepEqual(getNovelPublicEligibility(upNovel).reasons, []);
+
+  const newNovel = makeNovel({
+    id: 'new',
+    status: 'NEW',
+    rawStatus: 'NEW',
+    chapters: [makeChapter({ chapterNumber: 6, wordCount: 120 })],
+  });
+  assert.equal(getNovelPublicEligibility(newNovel).eligible, true);
 
   const draftStatus = makeNovel({ id: 'draft', status: 'UP', rawStatus: 'draft' });
   assert.equal(getNovelPublicEligibility(draftStatus).eligible, false);
   assert.deepEqual(getNovelPublicEligibility(draftStatus).reasons, ['status']);
 
-  const nonUpStatus = makeNovel({ id: 'new', status: 'NEW', rawStatus: 'NEW' });
-  assert.equal(getNovelPublicEligibility(nonUpStatus).eligible, false);
+  const rejectedStatus = makeNovel({ id: 'rejected', status: 'UP', rawStatus: 'rejected' });
+  assert.equal(getNovelPublicEligibility(rejectedStatus).eligible, false);
+  assert.deepEqual(getNovelPublicEligibility(rejectedStatus).reasons, ['status']);
 
   const missingCover = makeNovel({ id: 'nocover', coverImage: '', cover_url: '   ' });
   assert.equal(getNovelPublicEligibility(missingCover).eligible, false);
   assert.deepEqual(getNovelPublicEligibility(missingCover).reasons, ['cover']);
 
-  const incompleteChaps = makeNovel({
-    id: 'few',
-    chapters: [
-      makeChapter({ chapterNumber: 1, wordCount: 2500 }),
-      makeChapter({ chapterNumber: 2, wordCount: 2500 }),
-    ],
+  const onlyDraftChaps = makeNovel({
+    id: 'only-draft',
+    chapters: [makeChapter({ chapterNumber: 1, wordCount: 300, isDraft: true })],
   });
-  assert.equal(getNovelPublicEligibility(incompleteChaps).eligible, false);
-  assert.deepEqual(getNovelPublicEligibility(incompleteChaps).reasons, ['chapters']);
+  assert.equal(getNovelPublicEligibility(onlyDraftChaps).eligible, false);
+  assert.deepEqual(getNovelPublicEligibility(onlyDraftChaps).reasons, ['chapters']);
 
   const filtered = filterPubliclyEligibleNovels([
-    eligible,
+    upNovel,
+    newNovel,
     draftStatus,
-    nonUpStatus,
+    rejectedStatus,
     missingCover,
-    incompleteChaps,
+    onlyDraftChaps,
   ]);
   assert.deepEqual(
     filtered.map((n) => n.id),
-    ['ok']
+    ['up', 'new']
   );
 });

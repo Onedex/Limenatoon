@@ -3,7 +3,7 @@ import { Novel, Chapter } from '../data/novels';
 import { BookOpen, ArrowRight } from 'lucide-react';
 import { CoverImage } from './CoverImage';
 import type { OnlineReadingHistoryItem } from '../services/supabaseDb';
-import { formatChapterHeading, getConsecutiveValidChaptersFromOne } from '../utils/eligibility';
+import { formatChapterHeading, getPublishedReadableChapters } from '../utils/eligibility';
 
 interface ContinueReadingBannerProps {
   novels: Novel[];
@@ -24,7 +24,7 @@ export const ContinueReadingBanner: React.FC<ContinueReadingBannerProps> = ({
   const novel = novels.find((n) => n.id === latest.novelId);
   if (!novel) return null;
 
-  const validChapters = getConsecutiveValidChaptersFromOne(novel.chapters);
+  const validChapters = getPublishedReadableChapters(novel.chapters);
   const chapter =
     validChapters.find((c) => c.id === latest.chapterId) || validChapters[0];
   if (!chapter) return null;

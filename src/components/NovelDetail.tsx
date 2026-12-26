@@ -557,7 +557,7 @@ export const NovelDetail: React.FC<NovelDetailProps> = ({
 
               {canManage && isEditingHeld && (
                 <div className="mb-4 rounded-xl border border-amber-500/35 bg-amber-500/10 px-4 py-3 text-xs text-amber-200 leading-relaxed">
-                  Status publik: <strong>Sedang dalam tahap penyuntingan</strong>. Novel ini disembunyikan dari katalog pembaca hingga berstatus <strong>UP</strong>, memiliki cover, dan minimal 3 bab berurutan mulai Bab 1 (&ge; 2.500 kata/bab).
+                  Status publik: <strong>Sedang dalam tahap penyuntingan</strong>. Novel ini disembunyikan dari katalog pembaca hingga berstatus publik (bukan <strong>draft</strong>/<strong>rejected</strong>), memiliki cover, dan minimal 1 bab terbit.
                 </div>
               )}
 

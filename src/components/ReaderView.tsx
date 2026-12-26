@@ -57,7 +57,7 @@ import {
   cleanChapterTitle,
   formatChapterHeading,
   getChapterWordCount,
-  getConsecutiveValidChaptersFromOne,
+  getPublishedReadableChapters,
 } from '../utils/eligibility';
 
 interface ReaderViewProps {
@@ -150,7 +150,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       novel.authorId,
       novel.authorUsername
     );
-    return canManage ? filtered : getConsecutiveValidChaptersFromOne(filtered);
+    return canManage ? filtered : getPublishedReadableChapters(filtered);
   }, [canManage, novel.chapters, currentUser, novel.authorId, novel.authorUsername]);
 
   const chapterWords = useMemo(() => getChapterWordCount(chapter), [chapter]);
