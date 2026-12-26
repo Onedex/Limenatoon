@@ -92,6 +92,9 @@ export default function App() {
       setCatalogError(null);
       setDismissedSyncToast(false);
       setOnlineNovels(novels);
+    } catch (err) {
+      setCatalogError(err instanceof Error ? err.message : String(err));
+      setOnlineNovels([]);
     } finally {
       setIsLoadingCatalog(false);
     }
