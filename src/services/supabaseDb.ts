@@ -243,7 +243,7 @@ function mapNovelRow(row: Partial<NovelRow>, chapters: Chapter[]): Novel {
     authorId: row.author_id ?? undefined,
     authorUsername: row.author_username ?? undefined,
     synopsis: String(row.synopsis ?? ''),
-    coverImage: row.cover_url || row.coverImage || row.cover_image || '',
+    coverImage: row.cover_image || row.cover_url || row.coverImage || '',
     genre: primaryGenre,
     genres:
       Array.isArray(row.genres) && row.genres.length > 0
