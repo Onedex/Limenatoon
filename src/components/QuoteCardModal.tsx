@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Chapter, Novel } from '../data/novels';
 import { X, Download, Copy, Check, Quote } from 'lucide-react';
 import { trackAnalyticsEvent } from '../utils/analytics';
+import { cleanChapterTitle } from '../utils/eligibility';
 
 interface QuoteCardModalProps {
   isOpen: boolean;
@@ -154,7 +155,7 @@ export const QuoteCardModal: React.FC<QuoteCardModalProps> = ({
     ctx.fillStyle = '#D4D4D8';
     ctx.font = '26px system-ui, -apple-system, sans-serif';
     ctx.fillText(
-      `Karya ${novel.author}  ·  ${chapter.title}`.slice(0, 58),
+      `Karya ${novel.author}  ·  ${cleanChapterTitle(chapter.title) || `Bab ${chapter.chapterNumber}`}`.slice(0, 58),
       108,
       1212
     );

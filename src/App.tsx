@@ -19,6 +19,7 @@ import { ContinueReadingBanner } from './components/ContinueReadingBanner';
 import { ThematicShelves } from './components/ThematicShelves';
 import { SkeletonGrid } from './components/SkeletonCard';
 import { filterNovels } from './utils/filtering';
+import { filterPubliclyEligibleNovels, getNovelPublicEligibility } from './utils/eligibility';
 import { getLocalReadingHistory } from './utils/storage';
 import type { SafeUser } from './utils/auth';
 import {
@@ -156,6 +157,11 @@ export default function App() {
     [onlineNovels]
   );
 
+  const publicNovels = useMemo(
+    () => filterPubliclyEligibleNovels(allNovels),
+    [allNovels]
+  );
+
   const effectiveHistory = useMemo(() => {
     if (isSupabaseConfigured && currentUser) return readingHistory;
     if (readingHistory.length > 0) return readingHistory;
@@ -183,7 +189,7 @@ export default function App() {
   }, [selectedNovel, selectedChapterId]);
 
   const syncFromHash = useCallback(() => {
-    const hash = window.location.hash.replace(/^#/, '');
+    const hash = window.location.hash.replace(/^#\/?/, '').trim();
     if (!hash || hash === 'home') {
       setCurrentTab('home');
       setSelectedNovelId(null);
@@ -370,24 +376,24 @@ export default function App() {
   };
 
   const homeLabelCounts = {
-    Semua: allNovels.length,
-    Originals: allNovels.filter((n) => n.label === 'Originals').length,
-    'Karya Komunitas': allNovels.filter((n) => n.label === 'Karya Komunitas').length,
+    Semua: publicNovels.length,
+    Originals: publicNovels.filter((n) => n.label === 'Originals').length,
+    'Karya Komunitas': publicNovels.filter((n) => n.label === 'Karya Komunitas').length,
   };
 
-  const dayNovels = allNovels.filter((n) => n.releaseDay === selectedDay);
+  const dayNovels = publicNovels.filter((n) => n.releaseDay === selectedDay);
   const scheduleLabelCounts = {
     Semua: dayNovels.length,
     Originals: dayNovels.filter((n) => n.label === 'Originals').length,
     'Karya Komunitas': dayNovels.filter((n) => n.label === 'Karya Komunitas').length,
   };
 
-  const homeFiltered = filterNovels(allNovels, {
+  const homeFiltered = filterNovels(publicNovels, {
     label: selectedLabel,
     genre: selectedGenre,
   });
 
-  const scheduleFiltered = filterNovels(allNovels, {
+  const scheduleFiltered = filterNovels(publicNovels, {
     label: selectedLabel,
     genre: selectedGenre,
     day: selectedDay,
@@ -395,13 +401,26 @@ export default function App() {
 
   const renderMainView = () => {
     if (selectedNovel && selectedChapter) {
+      const isAdmin = currentUser?.role === 'admin';
+      const isOwner = Boolean(
+        currentUser &&
+          ((selectedNovel.authorId && selectedNovel.authorId === currentUser.id) ||
+            (selectedNovel.authorUsername &&
+              selectedNovel.authorUsername === currentUser.username))
+      );
+      const canManage = isAdmin || isOwner;
+      const eligibility = getNovelPublicEligibility(selectedNovel);
       const visibleChapters = filterVisibleChapters(
         selectedNovel.chapters,
         currentUser,
         selectedNovel.authorId,
         selectedNovel.authorUsername
       );
-      const canReadChapter = visibleChapters.some((c) => c.id === selectedChapter.id);
+      const canReadChapter = canManage
+        ? visibleChapters.some((c) => c.id === selectedChapter.id)
+        : eligibility.eligible &&
+          eligibility.consecutiveValidChapters.some((c) => c.id === selectedChapter.id);
+
       if (canReadChapter) {
         return (
           <ReaderView
@@ -479,20 +498,20 @@ export default function App() {
           {currentTab === 'home' && (
             <>
               <ContinueReadingBanner
-                novels={allNovels}
+                novels={publicNovels}
                 readingHistory={effectiveHistory}
                 onSelectChapter={openChapter}
                 onSelectNovel={openNovel}
               />
 
-              <HeroCarousel novels={allNovels} onSelectNovel={openNovel} />
+              <HeroCarousel novels={publicNovels} onSelectNovel={openNovel} />
 
               {/* Top Limenatoon Minggu Ini Horizontal Shelf */}
-              <TopWeeklyShelf novels={allNovels} onSelectNovel={openNovel} />
+              <TopWeeklyShelf novels={publicNovels} onSelectNovel={openNovel} />
 
               {/* Spotlight Komunitas Mingguan & Rak Tematik */}
               <ThematicShelves
-                novels={allNovels}
+                novels={publicNovels}
                 onSelectNovel={openNovel}
                 onOpenWrite={() => navigateTab('write')}
               />
@@ -748,7 +767,7 @@ export default function App() {
 
       {isSearchOpen && (
         <SearchView
-          novels={allNovels}
+          novels={publicNovels}
           isLoading={isLoadingCatalog}
           onClose={() => setIsSearchOpen(false)}
           onSelectNovel={openNovel}

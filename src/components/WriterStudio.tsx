@@ -29,6 +29,7 @@ import {
 import { analyzeAdminChapterStock } from '../utils/curation';
 import { getAnalyticsSummary } from '../utils/analytics';
 import { LimenaPromoCard } from './LimenaPromoCard';
+import { formatChapterHeading } from '../utils/eligibility';
 import {
   PenTool,
   Plus,
@@ -1025,7 +1026,7 @@ export const WriterStudio: React.FC<WriterStudioProps> = ({
                         >
                           <p className="text-sm font-semibold text-[#F7F5F0] group-hover:text-[#D49FA8] truncate flex items-center gap-2">
                             <span>
-                              Bab {chap.chapterNumber}: {chap.title}
+                              {formatChapterHeading(chap.chapterNumber, chap.title)}
                             </span>
                             {chap.isDraft && (
                               <span className="rounded bg-zinc-700 px-1.5 py-0.5 text-[10px] font-bold text-zinc-200">

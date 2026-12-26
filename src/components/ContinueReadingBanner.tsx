@@ -3,6 +3,7 @@ import { Novel, Chapter } from '../data/novels';
 import { BookOpen, ArrowRight } from 'lucide-react';
 import { CoverImage } from './CoverImage';
 import type { OnlineReadingHistoryItem } from '../services/supabaseDb';
+import { formatChapterHeading, getConsecutiveValidChaptersFromOne } from '../utils/eligibility';
 
 interface ContinueReadingBannerProps {
   novels: Novel[];
@@ -23,8 +24,9 @@ export const ContinueReadingBanner: React.FC<ContinueReadingBannerProps> = ({
   const novel = novels.find((n) => n.id === latest.novelId);
   if (!novel) return null;
 
+  const validChapters = getConsecutiveValidChaptersFromOne(novel.chapters);
   const chapter =
-    novel.chapters.find((c) => c.id === latest.chapterId) || novel.chapters[0];
+    validChapters.find((c) => c.id === latest.chapterId) || validChapters[0];
   if (!chapter) return null;
 
   return (
@@ -45,7 +47,7 @@ export const ContinueReadingBanner: React.FC<ContinueReadingBannerProps> = ({
             <span className="truncate">{novel.title}</span>
           </div>
           <h3 className="text-sm sm:text-base font-bold text-[#F7F5F0] truncate">
-            Bab {chapter.chapterNumber}: {chapter.title}
+            {formatChapterHeading(chapter.chapterNumber, chapter.title)}
           </h3>
           <p className="text-xs text-zinc-400 mt-0.5 truncate">
             {novel.genre} &bull; Karya {novel.author}

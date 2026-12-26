@@ -1,7 +1,7 @@
 import React from 'react';
-import { Compass, Bookmark, Search, Home, PenTool, User, ShieldCheck } from 'lucide-react';
+import { Compass, Bookmark, Search, Home, PenTool, User, ShieldCheck, Coffee } from 'lucide-react';
 import { LimenaMark } from './LimenaLogo';
-import type { SafeUser } from '../utils/auth';
+import { LIMENATOON_DEFAULT_SAWERIA_URL, type SafeUser } from '../utils/auth';
 
 export type NavTab = 'home' | 'schedule' | 'write' | 'library';
 
@@ -94,8 +94,19 @@ export const Navbar: React.FC<NavbarProps> = ({
             </button>
           </nav>
 
-          {/* Right Actions: Search + Profile */}
-          <div className="flex items-center gap-2 shrink-0">
+          {/* Right Actions: Support + Search + Profile */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <a
+              href={LIMENATOON_DEFAULT_SAWERIA_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Dukung Limenatoon via Saweria"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/50 bg-amber-500/10 px-2.5 sm:px-3 py-2 text-xs font-semibold text-amber-300 hover:bg-amber-500/20 transition-colors min-h-[40px] shrink-0 whitespace-nowrap"
+            >
+              <Coffee className="w-4 h-4 shrink-0" />
+              <span>Dukung</span>
+            </a>
+
             <button
               type="button"
               onClick={onOpenSearch}

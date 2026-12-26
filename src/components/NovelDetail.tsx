@@ -18,6 +18,8 @@ import {
   BookMarked,
   ExternalLink,
   X,
+  Coffee,
+  FileEdit,
 } from 'lucide-react';
 import {
   isBookmarked,
@@ -35,11 +37,15 @@ import {
   type OnlineReadingHistoryItem,
 } from '../services/supabaseDb';
 import { isSupabaseConfigured } from '../lib/supabase';
-import { getSafeSaweriaHref, type SafeUser } from '../utils/auth';
+import { getSafeSaweriaHref, resolveSaweriaSupportTarget, type SafeUser } from '../utils/auth';
 import { CoverImage } from './CoverImage';
-import { SaweriaSupportCard } from './SaweriaSupportCard';
 import { formatCompactCount } from '../utils/filtering';
-import { countNovelWords, estimateReadingMinutes } from '../utils/writer';
+import { countNovelWords } from '../utils/writer';
+import {
+  formatChapterHeading,
+  getChapterWordCount,
+  getNovelPublicEligibility,
+} from '../utils/eligibility';
 
 interface NovelDetailProps {
   novel: Novel;
@@ -91,6 +97,9 @@ export const NovelDetail: React.FC<NovelDetailProps> = ({
     isOwner && currentUser ? currentUser.saweriaUrl : authorSaweriaUrl
   );
 
+  const eligibility = useMemo(() => getNovelPublicEligibility(novel), [novel]);
+  const isEditingHeld = !eligibility.eligible;
+
   const visibleChapters = useMemo(
     () =>
       filterVisibleChapters(
@@ -102,7 +111,21 @@ export const NovelDetail: React.FC<NovelDetailProps> = ({
     [novel.chapters, currentUser, novel.authorId, novel.authorUsername]
   );
 
-  const hasChapters = visibleChapters.length > 0;
+  const displayedChapters = useMemo(() => {
+    if (canManage) return visibleChapters;
+    if (!eligibility.eligible) return [];
+    return eligibility.consecutiveValidChapters;
+  }, [canManage, eligibility.eligible, eligibility.consecutiveValidChapters, visibleChapters]);
+
+  const hasValidPublicChapters = eligibility.eligible && displayedChapters.length > 0;
+  const hasChapters = canManage ? visibleChapters.length > 0 : hasValidPublicChapters;
+  const validLastRead = useMemo(
+    () =>
+      lastRead && displayedChapters.some((c) => c.id === lastRead.chapterId)
+        ? lastRead
+        : undefined,
+    [lastRead, displayedChapters]
+  );
 
   useEffect(() => {
     window.scrollTo({ top: 0 });
@@ -200,23 +223,23 @@ export const NovelDetail: React.FC<NovelDetailProps> = ({
     setFollowerCount(result.count);
   };
 
-  const sortedChapters = [...visibleChapters].sort((a, b) => {
+  const sortedChapters = [...displayedChapters].sort((a, b) => {
     return sortAsc ? a.chapterNumber - b.chapterNumber : b.chapterNumber - a.chapterNumber;
   });
 
   const handleStartOrContinueReading = () => {
-    if (!hasChapters) {
+    if (!hasChapters || displayedChapters.length === 0) {
       if (canManage && onOpenWriter) {
         onOpenWriter(novel.id, 'chapter');
       }
       return;
     }
-    if (lastRead) {
+    if (validLastRead) {
       const targetChap =
-        visibleChapters.find((c) => c.id === lastRead.chapterId) || visibleChapters[0];
+        displayedChapters.find((c) => c.id === validLastRead.chapterId) || displayedChapters[0];
       onSelectChapter(novel, targetChap);
     } else {
-      onSelectChapter(novel, visibleChapters[0]);
+      onSelectChapter(novel, displayedChapters[0]);
     }
   };
 
@@ -364,55 +387,81 @@ export const NovelDetail: React.FC<NovelDetailProps> = ({
             <p className="text-xs text-zinc-400 mb-6">{novel.genres.join(' · ')}</p>
 
             {/* Primary Actions */}
-            <div className="flex flex-col sm:flex-row flex-wrap gap-3">
-              {hasChapters ? (
-                <button
-                  type="button"
-                  onClick={handleStartOrContinueReading}
-                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#6B1D2A] px-6 py-3 text-sm font-semibold text-[#F7F5F0] shadow-lg shadow-[#6B1D2A]/30 hover:bg-[#4A121C] transition-colors active:scale-[0.98] cursor-pointer"
+            <div className="space-y-3">
+              {isEditingHeld && (
+                <div
+                  role="status"
+                  className="inline-flex items-center gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2 text-xs font-semibold text-amber-200"
                 >
-                  <BookOpen className="w-4 h-4" />
-                  <span>
-                    {lastRead ? `Lanjut Bab ${lastRead.chapterNumber}` : 'Mulai Baca Bab 1 (Gratis)'}
-                  </span>
-                </button>
-              ) : canManage && onOpenWriter ? (
-                <button
-                  type="button"
-                  onClick={() => onOpenWriter(novel.id, 'chapter')}
-                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#6B1D2A] px-6 py-3 text-sm font-semibold text-[#F7F5F0] shadow-lg shadow-[#6B1D2A]/30 hover:bg-[#4A121C] transition-colors cursor-pointer"
-                >
-                  <PenTool className="w-4 h-4" />
-                  <span>Tulis Bab 1 di Studio Penulis</span>
-                </button>
-              ) : null}
-
-              {novel.status !== 'TAMAT' && novel.releaseDay !== 'Tamat' && (
-                <button
-                  type="button"
-                  onClick={handleReminderToggle}
-                  aria-pressed={reminded}
-                  className={`inline-flex items-center justify-center gap-2 rounded-xl border px-4 py-3 text-sm font-semibold transition-colors cursor-pointer ${
-                    reminded
-                      ? 'bg-[#6B1D2A]/25 border-[#6B1D2A] text-[#D49FA8]'
-                      : 'border-[#3A3A3A] bg-[#141414] text-zinc-200 hover:border-[#6B1D2A] hover:text-[#F7F5F0]'
-                  }`}
-                >
-                  {reminded ? <BellRing className="w-4 h-4" /> : <Bell className="w-4 h-4" />}
-                  <span>{reminded ? 'Pengingat Rilis Aktif' : 'Ingatkan Saya'}</span>
-                </button>
+                  <FileEdit className="w-4 h-4 shrink-0 text-amber-300" />
+                  <span>Sedang dalam tahap penyuntingan</span>
+                </div>
               )}
 
-              {canManage && hasChapters && onOpenWriter && (
-                <button
-                  type="button"
-                  onClick={() => onOpenWriter(novel.id, 'chapter')}
-                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#6B1D2A] bg-[#141414] px-5 py-3 text-sm font-semibold text-[#F7F5F0] hover:bg-[#6B1D2A]/20 transition-colors cursor-pointer"
+              <div className="flex flex-col sm:flex-row flex-wrap gap-3">
+                {!isEditingHeld && hasChapters ? (
+                  <button
+                    type="button"
+                    onClick={handleStartOrContinueReading}
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#6B1D2A] px-6 py-3 text-sm font-semibold text-[#F7F5F0] shadow-lg shadow-[#6B1D2A]/30 hover:bg-[#4A121C] transition-colors active:scale-[0.98] cursor-pointer"
+                  >
+                    <BookOpen className="w-4 h-4" />
+                    <span>
+                      {validLastRead
+                        ? `Lanjut Bab ${validLastRead.chapterNumber}`
+                        : 'Mulai Baca Bab 1 (Gratis)'}
+                    </span>
+                  </button>
+                ) : canManage && !hasChapters && onOpenWriter ? (
+                  <button
+                    type="button"
+                    onClick={() => onOpenWriter(novel.id, 'chapter')}
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#6B1D2A] px-6 py-3 text-sm font-semibold text-[#F7F5F0] shadow-lg shadow-[#6B1D2A]/30 hover:bg-[#4A121C] transition-colors cursor-pointer"
+                  >
+                    <PenTool className="w-4 h-4" />
+                    <span>Tulis Bab 1 di Studio Penulis</span>
+                  </button>
+                ) : null}
+
+                {novel.status !== 'TAMAT' && novel.releaseDay !== 'Tamat' && (
+                  <button
+                    type="button"
+                    onClick={handleReminderToggle}
+                    aria-pressed={reminded}
+                    className={`inline-flex items-center justify-center gap-2 rounded-xl border px-4 py-3 text-sm font-semibold transition-colors cursor-pointer ${
+                      reminded
+                        ? 'bg-[#6B1D2A]/25 border-[#6B1D2A] text-[#D49FA8]'
+                        : 'border-[#3A3A3A] bg-[#141414] text-zinc-200 hover:border-[#6B1D2A] hover:text-[#F7F5F0]'
+                    }`}
+                  >
+                    {reminded ? <BellRing className="w-4 h-4" /> : <Bell className="w-4 h-4" />}
+                    <span>{reminded ? 'Pengingat Rilis Aktif' : 'Ingatkan Saya'}</span>
+                  </button>
+                )}
+
+                {canManage && hasChapters && onOpenWriter && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenWriter(novel.id, 'chapter')}
+                    className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#6B1D2A] bg-[#141414] px-5 py-3 text-sm font-semibold text-[#F7F5F0] hover:bg-[#6B1D2A]/20 transition-colors cursor-pointer"
+                  >
+                    <PenTool className="w-4 h-4 text-[#D49FA8]" />
+                    <span>Tambah Bab Baru</span>
+                  </button>
+                )}
+              </div>
+
+              <div className="flex">
+                <a
+                  href={resolveSaweriaSupportTarget(effectiveSaweriaUrl).href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl border border-amber-500/60 bg-amber-500/10 px-5 py-3 text-sm font-semibold text-amber-300 hover:bg-amber-500/20 transition-colors active:scale-[0.98]"
                 >
-                  <PenTool className="w-4 h-4 text-[#D49FA8]" />
-                  <span>Tambah Bab Baru</span>
-                </button>
-              )}
+                  <Coffee className="w-4 h-4 shrink-0" />
+                  <span>Dukung Penulis via Saweria</span>
+                </a>
+              </div>
             </div>
           </div>
         </div>
@@ -422,8 +471,6 @@ export const NovelDetail: React.FC<NovelDetailProps> = ({
           <h2 className="text-base font-bold text-[#F7F5F0] mb-2">Sinopsis</h2>
           <p className="text-sm text-zinc-300 leading-relaxed">{novel.synopsis}</p>
         </section>
-
-        <SaweriaSupportCard saweriaUrl={effectiveSaweriaUrl} className="mt-5" />
 
         {/* Limena Ecosystem Bridge for Originals / Flagship / Siap Terbit */}
         {showPrintEditionBridge && (
@@ -475,100 +522,124 @@ export const NovelDetail: React.FC<NovelDetailProps> = ({
 
         {/* Chapters Section */}
         <section className="mt-8">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-lg font-bold text-[#F7F5F0] flex items-center gap-2">
-              <span>Daftar Bab</span>
-              <span className="text-xs font-normal text-zinc-400 tabular-nums">
-                ({visibleChapters.length} Bab)
-              </span>
-            </h2>
-            <button
-              type="button"
-              onClick={() => setSortAsc(!sortAsc)}
-              className="flex items-center gap-1.5 rounded-xl border border-[#2A2A2A] bg-[#1F1F1F] px-3.5 py-2 text-xs font-medium text-zinc-200 hover:border-zinc-600 transition-colors cursor-pointer"
-            >
-              <ArrowUpDown className="w-3.5 h-3.5 text-[#D49FA8]" />
-              <span>{sortAsc ? 'Terlama' : 'Terbaru'}</span>
-            </button>
-          </div>
-
-          {!hasChapters ? (
-            <div className="rounded-2xl bg-[#1F1F1F] border border-[#2A2A2A] p-8 text-center">
-              <p className="text-sm text-zinc-300">
-                Belum ada bab yang dipublikasikan untuk cerita ini.
+          {!canManage && isEditingHeld ? (
+            <div className="rounded-2xl bg-gradient-to-br from-[#24171A] via-[#1F1F1F] to-[#1F1F1F] border border-amber-500/30 p-8 sm:p-10 text-center shadow-lg">
+              <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-amber-500/15 border border-amber-500/35 text-amber-300">
+                <FileEdit className="w-6 h-6" />
+              </div>
+              <h2 className="font-editorial text-xl font-semibold text-[#F7F5F0]">
+                Sedang dalam tahap penyuntingan
+              </h2>
+              <p className="mt-2 mx-auto max-w-md text-sm text-zinc-300 leading-relaxed">
+                Cerita ini sedang ditinjau dan dirapikan oleh tim redaksi Limenatoon agar bab-babnya lengkap dan nyaman dibaca.
               </p>
-              {canManage && onOpenWriter && (
-                <button
-                  type="button"
-                  onClick={() => onOpenWriter(novel.id, 'chapter')}
-                  className="mt-4 inline-flex items-center gap-2 rounded-xl bg-[#6B1D2A] px-4 py-2.5 text-xs font-semibold text-[#F7F5F0] hover:bg-[#4A121C] cursor-pointer"
-                >
-                  <PenTool className="w-3.5 h-3.5" />
-                  <span>Tulis Bab Pertama</span>
-                </button>
-              )}
             </div>
           ) : (
-            <div className="space-y-2.5">
-              {sortedChapters.map((chap) => {
-                const isRead = lastRead?.chapterId === chap.id;
-                const highestNumber = Math.max(...visibleChapters.map((c) => c.chapterNumber));
-                const isFinalSerialChapter = !isCommunity && chap.chapterNumber === highestNumber;
-                const estMins = estimateReadingMinutes(chap.content);
-                return (
+            <>
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="text-lg font-bold text-[#F7F5F0] flex items-center gap-2">
+                  <span>Daftar Bab</span>
+                  <span className="text-xs font-normal text-zinc-400 tabular-nums">
+                    ({displayedChapters.length} Bab)
+                  </span>
+                </h2>
+                {displayedChapters.length > 0 && (
                   <button
-                    key={chap.id}
                     type="button"
-                    onClick={() => onSelectChapter(novel, chap)}
-                    className={`group w-full flex items-center justify-between text-left rounded-xl border p-4 cursor-pointer transition-colors ${
-                      isRead
-                        ? 'bg-[#6B1D2A]/15 border-[#6B1D2A]/60'
-                        : 'bg-[#1F1F1F] border-[#2A2A2A] hover:border-zinc-600 hover:bg-[#252528]'
-                    }`}
+                    onClick={() => setSortAsc(!sortAsc)}
+                    className="flex items-center gap-1.5 rounded-xl border border-[#2A2A2A] bg-[#1F1F1F] px-3.5 py-2 text-xs font-medium text-zinc-200 hover:border-zinc-600 transition-colors cursor-pointer"
                   >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#2A2A2A] text-sm font-bold text-[#F7F5F0] group-hover:bg-[#6B1D2A] transition-colors tabular-nums">
-                        {chap.chapterNumber}
-                      </span>
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="text-sm font-semibold text-[#F7F5F0] group-hover:text-[#D49FA8] transition-colors truncate tabular-nums">
-                            Bab {chap.chapterNumber}: {chap.title}
-                          </h3>
-                          {chap.isDraft && (
-                            <span className="shrink-0 rounded bg-amber-500/20 border border-amber-400/50 px-1.5 py-0.5 text-[10px] font-bold text-amber-200">
-                              DRAF
-                            </span>
-                          )}
-                          {isFinalSerialChapter && !chap.isDraft && (
-                            <span className="shrink-0 rounded bg-[#6B1D2A]/30 border border-[#6B1D2A]/60 px-1.5 py-0.5 text-[10px] font-semibold text-[#D49FA8]">
-                              {novel.status === 'TAMAT'
-                                ? 'Bab Terakhir di Serial'
-                                : 'Episode Terbaru • Cuplikan Naskah'}
-                            </span>
-                          )}
-                        </div>
-                        <p className="flex flex-wrap items-center gap-2 text-xs text-zinc-400 mt-0.5 tabular-nums">
-                          <span className="inline-flex items-center gap-1">
-                            <Clock className="w-3 h-3" /> {chap.releaseDate}
-                          </span>
-                          <span aria-hidden="true">·</span>
-                          <span>{estMins} mnt baca</span>
-                          {isRead && (
-                            <span className="text-[#D49FA8] font-semibold">· Terakhir Dibaca</span>
-                          )}
-                        </p>
-                      </div>
-                    </div>
-
-                    <span className="flex items-center gap-1 text-xs text-zinc-300 shrink-0 ml-3 tabular-nums">
-                      <Heart className="w-3.5 h-3.5 text-[#D49FA8] fill-[#6B1D2A]" />
-                      <span>{chap.likes}</span>
-                    </span>
+                    <ArrowUpDown className="w-3.5 h-3.5 text-[#D49FA8]" />
+                    <span>{sortAsc ? 'Terlama' : 'Terbaru'}</span>
                   </button>
-                );
-              })}
-            </div>
+                )}
+              </div>
+
+              {canManage && isEditingHeld && (
+                <div className="mb-4 rounded-xl border border-amber-500/35 bg-amber-500/10 px-4 py-3 text-xs text-amber-200 leading-relaxed">
+                  Status publik: <strong>Sedang dalam tahap penyuntingan</strong>. Novel ini disembunyikan dari katalog pembaca hingga berstatus <strong>UP</strong>, memiliki cover, dan minimal 3 bab berurutan mulai Bab 1 (&ge; 2.500 kata/bab).
+                </div>
+              )}
+
+              {displayedChapters.length === 0 ? (
+                <div className="rounded-2xl bg-[#1F1F1F] border border-[#2A2A2A] p-8 text-center">
+                  <p className="text-sm text-zinc-300">
+                    Belum ada bab yang dipublikasikan untuk cerita ini.
+                  </p>
+                  {canManage && onOpenWriter && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenWriter(novel.id, 'chapter')}
+                      className="mt-4 inline-flex items-center gap-2 rounded-xl bg-[#6B1D2A] px-4 py-2.5 text-xs font-semibold text-[#F7F5F0] hover:bg-[#4A121C] cursor-pointer"
+                    >
+                      <PenTool className="w-3.5 h-3.5" />
+                      <span>Tulis Bab Pertama</span>
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {sortedChapters.map((chap) => {
+                    const isRead = validLastRead?.chapterId === chap.id;
+                    const highestNumber = Math.max(...displayedChapters.map((c) => c.chapterNumber));
+                    const isFinalSerialChapter = !isCommunity && chap.chapterNumber === highestNumber;
+                    const estMins = Math.max(1, Math.ceil(getChapterWordCount(chap) / 200));
+                    return (
+                      <button
+                        key={chap.id}
+                        type="button"
+                        onClick={() => onSelectChapter(novel, chap)}
+                        className={`group w-full flex items-center justify-between text-left rounded-xl border p-4 cursor-pointer transition-colors ${
+                          isRead
+                            ? 'bg-[#6B1D2A]/15 border-[#6B1D2A]/60'
+                            : 'bg-[#1F1F1F] border-[#2A2A2A] hover:border-zinc-600 hover:bg-[#252528]'
+                        }`}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#2A2A2A] text-sm font-bold text-[#F7F5F0] group-hover:bg-[#6B1D2A] transition-colors tabular-nums">
+                            {chap.chapterNumber}
+                          </span>
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <h3 className="text-sm font-semibold text-[#F7F5F0] group-hover:text-[#D49FA8] transition-colors truncate tabular-nums">
+                                {formatChapterHeading(chap.chapterNumber, chap.title)}
+                              </h3>
+                              {chap.isDraft && (
+                                <span className="shrink-0 rounded bg-amber-500/20 border border-amber-400/50 px-1.5 py-0.5 text-[10px] font-bold text-amber-200">
+                                  DRAF
+                                </span>
+                              )}
+                              {isFinalSerialChapter && !chap.isDraft && (
+                                <span className="shrink-0 rounded bg-[#6B1D2A]/30 border border-[#6B1D2A]/60 px-1.5 py-0.5 text-[10px] font-semibold text-[#D49FA8]">
+                                  {novel.status === 'TAMAT'
+                                    ? 'Bab Terakhir di Serial'
+                                    : 'Episode Terbaru • Cuplikan Naskah'}
+                                </span>
+                              )}
+                            </div>
+                            <p className="flex flex-wrap items-center gap-2 text-xs text-zinc-400 mt-0.5 tabular-nums">
+                              <span className="inline-flex items-center gap-1">
+                                <Clock className="w-3 h-3" /> {chap.releaseDate}
+                              </span>
+                              <span aria-hidden="true">·</span>
+                              <span>{estMins} mnt baca</span>
+                              {isRead && (
+                                <span className="text-[#D49FA8] font-semibold">· Terakhir Dibaca</span>
+                              )}
+                            </p>
+                          </div>
+                        </div>
+
+                        <span className="flex items-center gap-1 text-xs text-zinc-300 shrink-0 ml-3 tabular-nums">
+                          <Heart className="w-3.5 h-3.5 text-[#D49FA8] fill-[#6B1D2A]" />
+                          <span>{chap.likes}</span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </>
           )}
         </section>
       </main>

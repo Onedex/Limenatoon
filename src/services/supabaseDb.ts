@@ -16,6 +16,7 @@ import {
   toDbReleaseDayCandidates,
 } from '../utils/writer';
 import { supabase, SUPABASE_NOT_CONFIGURED_MESSAGE } from '../lib/supabase';
+import { cleanChapterTitle } from '../utils/eligibility';
 
 export interface OnlineReadingHistoryItem {
   novelId: string;
@@ -216,11 +217,12 @@ function mapChapterRow(row: Partial<ChapterRow>): Chapter {
   const paragraphs = parseChapterContent(row.content);
   const calculatedWords = paragraphs.reduce((acc, p) => acc + p.split(/\s+/).filter(Boolean).length, 0);
   const finalWordCount = typeof row.word_count === 'number' && row.word_count > 0 ? row.word_count : calculatedWords;
+  const cleanedTitle = cleanChapterTitle(row.title);
 
   return {
     id: String(row.id ?? ''),
     chapterNumber: Number(row.chapter_number ?? 1),
-    title: String(row.title ?? 'Tanpa Judul'),
+    title: cleanedTitle || 'Tanpa Judul',
     releaseDate: String(row.release_date ?? ''),
     likes: Number(row.likes_count ?? 0),
     content: paragraphs,
@@ -236,6 +238,9 @@ function mapNovelRow(row: Partial<NovelRow>, chapters: Chapter[]): Novel {
     (typeof row.author === 'string' && row.author.trim()) ||
     (typeof row.author_username === 'string' && row.author_username.trim()) ||
     'Penulis Limena';
+  const rawCoverUrl = typeof row.cover_url === 'string' ? row.cover_url.trim() : undefined;
+  const rawStatus = typeof row.status === 'string' ? row.status.trim() : undefined;
+
   return {
     id: String(row.id ?? ''),
     title: String(row.title ?? 'Tanpa Judul'),
@@ -244,6 +249,7 @@ function mapNovelRow(row: Partial<NovelRow>, chapters: Chapter[]): Novel {
     authorUsername: row.author_username ?? undefined,
     synopsis: String(row.synopsis ?? ''),
     coverImage: row.cover_url || row.coverImage || row.cover_image || '',
+    cover_url: rawCoverUrl,
     genre: primaryGenre,
     genres:
       Array.isArray(row.genres) && row.genres.length > 0
@@ -252,6 +258,7 @@ function mapNovelRow(row: Partial<NovelRow>, chapters: Chapter[]): Novel {
     label,
     releaseDay: normalizeReleaseDay(String(row.release_day ?? 'Sen')),
     status: normalizeStatus(String(row.status ?? 'UP')),
+    rawStatus,
     likes: Number(row.likes_count ?? 0),
     views: Number(row.views_count ?? 0),
     rating: Number(row.rating ?? 5.0),
@@ -1127,7 +1134,7 @@ export async function fetchReadingHistoryOnline(
       novelId: String(row.novel_id ?? ''),
       chapterId: String(row.chapter_id ?? ''),
       chapterNumber: Number(row.chapter_number ?? 1),
-      chapterTitle: String(row.chapter_title ?? 'Bab 1'),
+      chapterTitle: cleanChapterTitle(row.chapter_title) || String(row.chapter_title ?? ''),
       updatedAt: row.updated_at ? Date.parse(row.updated_at) || Date.now() : Date.now(),
     }));
   return { items };

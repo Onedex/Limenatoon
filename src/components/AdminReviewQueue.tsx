@@ -4,6 +4,7 @@ import { ShieldCheck, Upload, BookOpen, CheckCircle2, XCircle, AlertTriangle, Fi
 import { CoverImage } from './CoverImage';
 import { uploadCoverImageOnline, approveDraftNovelOnline, rejectDraftNovelOnline, updateNovelOnline } from '../services/supabaseDb';
 import { countNovelWords } from '../utils/writer';
+import { formatChapterHeading } from '../utils/eligibility';
 
 interface AdminReviewQueueProps {
   novels: Novel[];
@@ -22,7 +23,7 @@ export const AdminReviewQueue: React.FC<AdminReviewQueueProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
-  const draftNovels = novels.filter((n) => (n as any).status === 'draft' || !n.status || n.chapters.some(c => c.isDraft));
+  const draftNovels = novels.filter((n) => n.rawStatus === 'draft' || (n as any).status === 'draft' || !n.status || n.chapters.some(c => c.isDraft));
 
   const handleFileChange = async (novelId: string, e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -287,7 +288,7 @@ export const AdminReviewQueue: React.FC<AdminReviewQueueProps> = ({
                 {previewNovel.chapters.map((chap) => (
                   <div key={chap.id} className="rounded-xl bg-[#141414] border border-[#2A2A2A] p-4 mb-3 space-y-2">
                     <div className="flex items-center justify-between text-xs font-semibold text-[#D49FA8]">
-                      <span>Bab {chap.chapterNumber}: {chap.title}</span>
+                      <span>{formatChapterHeading(chap.chapterNumber, chap.title)}</span>
                       <span className="text-zinc-400 tabular-nums">{countNovelWords({ ...previewNovel, chapters: [chap] }, true)} kata</span>
                     </div>
                     <div className="space-y-2 text-xs text-zinc-300 max-h-40 overflow-y-auto pr-2">

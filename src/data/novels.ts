@@ -24,6 +24,8 @@ export interface Novel {
   label: WorkLabel;
   releaseDay: ReleaseDay;
   status: WorkStatus;
+  rawStatus?: string;
+  cover_url?: string;
   likes: number;
   views: number;
   rating: number;

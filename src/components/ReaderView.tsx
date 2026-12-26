@@ -53,6 +53,12 @@ import { getSafeSaweriaHref, type SafeUser } from '../utils/auth';
 import { LimenaMark } from './LimenaLogo';
 import { QuoteCardModal } from './QuoteCardModal';
 import { SaweriaSupportCard } from './SaweriaSupportCard';
+import {
+  cleanChapterTitle,
+  formatChapterHeading,
+  getChapterWordCount,
+  getConsecutiveValidChaptersFromOne,
+} from '../utils/eligibility';
 
 interface ReaderViewProps {
   novel: Novel;
@@ -134,25 +140,23 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     isOwner && currentUser ? currentUser.saweriaUrl : authorSaweriaUrl
   );
 
-  const visibleChapters = useMemo(
-    () =>
-      filterVisibleChapters(
-        novel.chapters,
-        currentUser,
-        novel.authorId,
-        novel.authorUsername
-      ),
-    [novel.chapters, currentUser, novel.authorId, novel.authorUsername]
-  );
+  const isAdmin = currentUser?.role === 'admin';
+  const canManage = isAdmin || isOwner;
 
+  const visibleChapters = useMemo(() => {
+    const filtered = filterVisibleChapters(
+      novel.chapters,
+      currentUser,
+      novel.authorId,
+      novel.authorUsername
+    );
+    return canManage ? filtered : getConsecutiveValidChaptersFromOne(filtered);
+  }, [canManage, novel.chapters, currentUser, novel.authorId, novel.authorUsername]);
+
+  const chapterWords = useMemo(() => getChapterWordCount(chapter), [chapter]);
   const readingMinutes = useMemo(
-    () => estimateReadingMinutes(chapter.content),
-    [chapter.content]
-  );
-
-  const chapterWords = useMemo(
-    () => countWords(chapter.content.join(' ')),
-    [chapter.content]
+    () => Math.max(1, Math.ceil(chapterWords / 200)),
+    [chapterWords]
   );
 
   const currentIndex = visibleChapters.findIndex((c) => c.id === chapter.id);
@@ -178,11 +182,12 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     completedSentRef.current = false;
 
     // Always record local resume history so Lanjutkan Membaca works cleanly
+    const cleanTitle = cleanChapterTitle(chapter.title) || chapter.title;
     saveLocalReadingHistory({
       novelId: novel.id,
       chapterId: chapter.id,
       chapterNumber: chapter.chapterNumber,
-      chapterTitle: chapter.title,
+      chapterTitle: cleanTitle,
     });
     onHistoryUpdated?.();
 
@@ -193,7 +198,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
           novelId: novel.id,
           chapterId: chapter.id,
           chapterNumber: chapter.chapterNumber,
-          chapterTitle: chapter.title,
+          chapterTitle: cleanTitle,
         }).then(() => {
           if (!cancelled) onHistoryUpdated?.();
         });
@@ -316,7 +321,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
   const handleDownloadChapterTxt = () => {
     const lines = [
-      `${novel.title.toUpperCase()} — Bab ${chapter.chapterNumber}: ${chapter.title}`,
+      `${novel.title.toUpperCase()} — ${formatChapterHeading(chapter.chapterNumber, chapter.title)}`,
       `Penulis: ${novel.author}`,
       `Sumber: Limenatoon (${novel.label})`,
       '',
@@ -673,7 +678,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                   }`}
                 >
                   <span className="truncate pr-2">
-                    Bab {c.chapterNumber}: {c.title}
+                    {formatChapterHeading(c.chapterNumber, c.title)}
                     {c.isDraft ? ' [DRAF]' : ''}
                   </span>
                   {c.id === chapter.id && <Check className="w-4 h-4 shrink-0" />}
@@ -715,7 +720,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             · Bab {chapter.chapterNumber}
           </span>
           <h1 className="font-editorial text-xl sm:text-2xl font-semibold tracking-tight">
-            {chapter.title}
+            {cleanChapterTitle(chapter.title) || `Bab ${chapter.chapterNumber}`}
           </h1>
           <div className="flex flex-wrap items-center justify-center gap-3 text-xs opacity-75 mt-2.5 tabular-nums">
             <span>{chapter.releaseDate}</span>
@@ -856,7 +861,10 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             )}
           </div>
 
-          <SaweriaSupportCard saweriaUrl={effectiveSaweriaUrl} />
+          <SaweriaSupportCard
+            saweriaUrl={effectiveSaweriaUrl}
+            isLightSurface={isSepia || isLight}
+          />
 
           {/* Primary End-of-Chapter Action Card */}
           <div className="rounded-2xl bg-[#1F1F1F] border border-[#2A2A2A] p-5 sm:p-6 text-[#F7F5F0] shadow-xl space-y-5">

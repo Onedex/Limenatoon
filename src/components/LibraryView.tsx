@@ -34,6 +34,7 @@ import {
 import { CoverImage } from './CoverImage';
 import { PWAInstallButton } from './PWAInstallButton';
 import { AdminReviewQueue } from './AdminReviewQueue';
+import { formatChapterHeading } from '../utils/eligibility';
 
 interface LibraryViewProps {
   novels: Novel[];
@@ -311,7 +312,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             }`}
           >
             <ShieldCheck className="w-4 h-4" />
-            <span>Antrean Review ({novels.filter((n) => (n as any).status === 'draft' || !n.status).length})</span>
+            <span>Antrean Review ({novels.filter((n) => n.rawStatus === 'draft' || (n as any).status === 'draft' || !n.status).length})</span>
           </button>
         )}
       </div>
@@ -357,7 +358,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                         {novel.title}
                       </h3>
                       <p className="text-xs text-[#D49FA8] font-medium mt-1 truncate">
-                        Bab {item.chapterNumber}: {item.chapterTitle}
+                        {formatChapterHeading(item.chapterNumber, item.chapterTitle)}
                       </p>
                       <span className="text-[11px] text-zinc-400 mt-0.5 block">
                         Terakhir dibaca:{' '}
