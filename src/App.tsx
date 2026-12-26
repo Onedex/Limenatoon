@@ -1,3 +1,4 @@
+import { updateNovelSEO } from './utils/seo';
 import { useEffect, useState, useCallback, useMemo } from 'react';
 import { NOVELS_DATA, Novel, Chapter } from './data/novels';
 import { Navbar, NavTab } from './components/Navbar';
@@ -75,6 +76,13 @@ export default function App() {
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [catalogDebugInfo, setCatalogDebugInfo] = useState<CatalogDebugInfo | null>(null);
   const [dismissedSyncToast, setDismissedSyncToast] = useState(false);
+
+  useEffect(() => {
+    const activeNovel = selectedNovelId
+      ? onlineNovels.find((n) => n.id === selectedNovelId) || null
+      : null;
+    updateNovelSEO(activeNovel);
+  }, [selectedNovelId, onlineNovels]);
   const [readingHistory, setReadingHistory] = useState<OnlineReadingHistoryItem[]>([]);
   const [historyRevision, setHistoryRevision] = useState(0);
   const [totalFollowers, setTotalFollowers] = useState<number>(0);
